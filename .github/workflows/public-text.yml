@@ -1,0 +1,61 @@
+name: Public text
+
+# Checks every tracked file, the commit messages and the pull request title and body
+# against a list of terms that must not be published here. The list is the secret
+# PUBLIC_TEXT_PATTERNS: a list in the repository would publish the terms themselves.
+# The script prints only file names and line numbers, never the matching text.
+#
+# GitHub does not pass secrets to pull requests from forks or from Dependabot. Those are
+# skipped here and checked again by the push to main after the merge.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  public-text:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide whether the secret can be available
+        id: scope
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && { [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$ACTOR" = 'dependabot[bot]' ]; }; then
+            echo "::notice::no secrets for this pull request; checked again on main after the merge"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.scope.outputs.run == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check files, commit messages, title and body
+        if: steps.scope.outputs.run == 'true'
+        env:
+          PATTERNS: ${{ secrets.PUBLIC_TEXT_PATTERNS }}
+          # Passed as variables, never pasted into the script: they are untrusted.
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A missing secret in this repository is a setup error, not a pass.
+          [ -n "$PATTERNS" ] || { echo "::error::secret PUBLIC_TEXT_PATTERNS is not set"; exit 1; }
+          printf '%s\n' "$PATTERNS" > "$RUNNER_TEMP/patterns"
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/pr-title"
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/pr-body"
+          # The first push to main has no predecessor: then all of its history is checked.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$BASE..$HEAD"; else range="$HEAD"; fi
+          git log --format='%H%n%B' "$range" > "$RUNNER_TEMP/commit-messages"
+          sh scripts/check-public-text.sh "$RUNNER_TEMP/patterns" \
+            "$RUNNER_TEMP/pr-title" "$RUNNER_TEMP/pr-body" "$RUNNER_TEMP/commit-messages"
