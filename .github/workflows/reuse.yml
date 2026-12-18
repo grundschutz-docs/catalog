@@ -1,0 +1,43 @@
+name: REUSE
+
+# Checks that every file has a copyright and licence entry (REUSE.toml) and that the
+# licence texts in LICENSES/ match what is used.
+#
+# The image is pinned by digest. The official reuse-action pulls a moving image tag, so
+# pinning the action alone would not pin what runs. Dependabot does not watch this line:
+# update it by hand (Docker Hub, fsfe/reuse, tag and digest).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  reuse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: reuse lint
+        run: |
+          docker run --rm --volume "$PWD:/data" \
+            fsfe/reuse:6.3.0@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 \
+            lint --json > "$RUNNER_TEMP/reuse.json" || true
+          # Known exception with an end condition: CC-BY-SA-4.0 is in LICENSES/ before the
+          # first file derived from the BSI catalogue exists. It counts as unused until then.
+          # The exception ends by itself as soon as one of the paths from REUSE.toml exists.
+          if [ -e conformance/states ] || [ -e tests/vectors ]; then allowed='[]'; else allowed='["CC-BY-SA-4.0"]'; fi
+          jq --argjson allowed "$allowed" -e '
+            (.non_compliant | to_entries | map(select(.key != "unused_licenses") | .value | length) | add) == 0
+            and (.non_compliant.unused_licenses == $allowed)
+            and (.summary.files_total > 0)
+            and (.summary.files_with_licensing_info == .summary.files_total)
+          ' "$RUNNER_TEMP/reuse.json" || {
+            jq '{non_compliant, summary}' "$RUNNER_TEMP/reuse.json"
+            echo "::error::not REUSE compliant (see above)"
+            exit 1
+          }

@@ -1,8 +1,11 @@
 name: Commits
 
-# Binding check for the commit format (see CONTRIBUTING.md). The local hook can be
-# bypassed and outside contributors may not enable it. Dependabot is exempt: its
-# subjects name package and versions and often exceed 72 characters.
+# Binding checks for commits (see CONTRIBUTING.md). The local hooks can be bypassed and
+# outside contributors may not enable them. Dependabot is exempt: its subjects name
+# package and versions and often exceed 72 characters.
+#
+# Both hooks are taken from the base commit, never from the pull request: otherwise a
+# pull request could change the hook to "exit 0" and pass its own check.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -18,6 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check every commit and the pull request title
         env:
@@ -26,12 +30,35 @@ jobs:
           # Passed as a variable, never pasted into the script: the title is untrusted.
           TITLE: ${{ github.event.pull_request.title }}
         run: |
+          hook="$RUNNER_TEMP/commit-msg"
+          git show "$BASE:.githooks/commit-msg" > "$hook"
           failed=0
-          commits=$(git rev-list --no-merges "$BASE..$HEAD")
-          for c in $commits; do
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
             git log -1 --format=%B "$c" > "$RUNNER_TEMP/msg"
-            sh .githooks/commit-msg "$RUNNER_TEMP/msg" || { echo "::error::commit $c"; failed=1; }
+            sh "$hook" "$RUNNER_TEMP/msg" || { echo "::error::commit $c"; failed=1; }
           done
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/msg"
-          sh .githooks/commit-msg "$RUNNER_TEMP/msg" || { echo "::error::pull request title"; failed=1; }
+          sh "$hook" "$RUNNER_TEMP/msg" || { echo "::error::pull request title"; failed=1; }
           exit $failed
+
+  # The pre-push hook names this job as the binding identity check. Only branches of this
+  # repository are checked: an outside contributor keeps their own identity (standards
+  # ADR 0002), so pull requests from forks are left alone.
+  identity:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check author and committer of every new commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          hook="$RUNNER_TEMP/pre-push"
+          git show "$BASE:.githooks/pre-push" > "$hook"
+          # Same input git gives the hook: <local ref> <local sha> <remote ref> <remote sha>
+          printf 'refs/heads/pr %s refs/heads/main %s\n' "$HEAD" "$BASE" | env -u STANDARDS_ALLOW_FOREIGN sh "$hook" origin unused
