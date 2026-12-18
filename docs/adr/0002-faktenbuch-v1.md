@@ -86,8 +86,8 @@ mit gemischten Formen ist lesbar, wenn jedes Element für sich lesbar ist. Die M
 
 **6. Platzhalter: Wortlaut und Bindung getrennt.** In der Prüfsumme eines Texts wird jeder Platzhalter, in beiden
 Formen, zu einem festen `{{param}}`. Welcher Parameter an welcher Stelle steht, ist ein eigener Fakt, die
-**Bindung**: je Textfeld die Liste der Parameter-Positionen, bei der Label-Form zusätzlich die Prüfsumme des Texts
-in den Klammern. Passt ein Platzhalter zu keinem Parameter, steht das als Widerspruch im Faktenbuch. Die genaue
+**Bindung**: je Textfeld die Liste der Parameter-Positionen. Den Text in den Klammern der Label-Form hält sie nicht
+fest: Er ist das Label, und das steht schon als eigener Fakt beim Parameter (sonst bräche Invarianz 3). Passt ein Platzhalter zu keinem Parameter, steht das als Widerspruch im Faktenbuch. Die genaue
 Syntax beider Formen legt die Spezifikation fest.
 
 **7. Normalisierung.** Vor dem Hashen wird Leerraum zusammengefasst. Anders als beim Ersatzschlüssel bleibt die Groß-
