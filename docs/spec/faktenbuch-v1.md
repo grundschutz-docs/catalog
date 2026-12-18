@@ -4,7 +4,9 @@ Status: **draft**. The decisions behind it are in [ADR 0002](../adr/0002-faktenb
 when two independent implementations produce byte-identical fact books for every BSI state; until then this text may
 change.
 
-Key words: MUST, MUST NOT and MAY are used as in RFC 2119. Field names are German where they are names in the
+Key words: MUST, MUST NOT and MAY are used as in RFC 2119. Character properties (general category, `White_Space`,
+simple lowercase mapping) are those of **Unicode 17.0.0**; an implementation MUST use tables of that version (Go 1.27
+and Python 3.15 ship them; older Python versions do not). Field names are German where they are names in the
 catalogue (`praktik`, `pflichtgrad`); everything else is English.
 
 An **error** means: the state is rejected, the implementation writes no fact book for it and exits with a failure.
@@ -33,7 +35,8 @@ data after the top-level value, nesting deeper than 256, or more than 64 MiB.
 
 ### 1.2 Reading CSV
 
-CSV files are RFC 4180 with `,` as delimiter and `"` as quote, UTF-8, first row is the header. Columns MUST be found
+CSV files are RFC 4180 with `,` as delimiter and `"` as quote, UTF-8, first row is the header. A row ends with LF or
+CRLF (the BSI files use LF). An empty line is a row with one empty field and therefore fails the field count. Columns MUST be found
 by their header name, never by position (the column `Beispiel` was inserted in the middle of
 `target_object_categories.csv` on 2026-10-01). Every row MUST have as many fields as the header. A missing column
 named below, a duplicate header name, or a file that is not valid UTF-8 is an error.
@@ -55,8 +58,10 @@ In both forms the element's UUID is the `value` of the prop `alt-identifier`. In
 `id` without the leading `_`; if not, the element gets the contradiction `id-ungleich-alt-identifier`.
 
 Errors: an element without `id`; an element without `alt-identifier`; form `uuid` without the prop `label`; two
-elements with the same `id`; a prop name that occurs more than once on one element or one part (measured: never in
-any state up to `6d4a2b8`).
+elements with the same `id`; two entries of the same kind with the same key (section 3); a prop name that occurs more
+than once on one element, part or parameter, or a part name that occurs more than once on one element (measured:
+never in any state up to `6d4a2b8`); a parameter without `id` or without `label`; two parameters of one element with
+the same `id`. A `groups` or `controls` key in any other place is an error even if its list is empty.
 
 Source: `documentation/datamodel/OSCAL-Felder-BSI.md`, rows `id`, `label`, `alt-identifier`. The old form is the
 "Bestand" the same document mentions. Measured: every element of every state up to `6d4a2b8` has one of the two
@@ -105,7 +110,7 @@ without duplicates).
 | `titel` | name: `title` | always |
 | `beschreibung` | name: form `uuid`: `prose` of the part named `overview`; form `kennung`: the `remarks` of the prop `label` | optional |
 | `sort_id` | `value` of the prop `sort-id`, as a string | optional |
-| `schwerpunkt` | column `Schwerpunkt` of the row of `practices.csv` whose `Kürzel` equals `kennung` | optional: absent if there is no such row |
+| `schwerpunkt` | column `Schwerpunkt` of the row of `practices.csv` whose `Kürzel` is byte-equal to `kennung` | optional: absent if there is no such row or the cell is empty |
 | `nummerierung` | column `Nummerierung` of that row, as an integer. It MUST be decimal digits without leading zeros, else error. | optional: as `schwerpunkt` |
 
 Two rows of `practices.csv` with the same `Kürzel` are an error.
@@ -141,15 +146,16 @@ Requirements and sub-requirements alike.
 | `gefaehrdungen` | list of the prop `threats`, looked up in column `ID` of `basethreats.csv`, each written as the column `uuid` | present if the prop is |
 | `tags` | list of the prop `tags`, looked up in column `Tag` of `tags.csv`, each written as a name | present if the prop is |
 | `dokumente` | list of the prop `documentation` of the part `statement`, looked up in column `Begriff` of `documentation_guidelines.csv`, each written as a name | present if the prop is |
-| `voraussetzungen` | UUIDs of the elements the links with `rel` `required` point to, sorted | always |
-| `verwandt` | UUIDs of the elements the links with `rel` `related` point to, sorted | always |
+| `voraussetzungen` | UUIDs of the elements the links with `rel` `required` point to, sorted, each once | always |
+| `verwandt` | UUIDs of the elements the links with `rel` `related` point to, sorted, each once | always |
 | `parameter` | in the order of `params`, each an object: `alt` (the prop `alt-identifier` of the parameter; optional), `label` (name) | always |
 | `texte` | object, see below | always |
 | `bindung` | object, see below | always (`{}` if no text has a placeholder) |
 | `ersatz` | `sha256` of the substitute key (section 4.4) | always |
 | `praktik_prop` | name: `value` of the prop `practice` of the part `statement` | optional |
 
-The part `statement` MUST occur exactly once; a second part with the same name (`statement`, `guidance`) is an error.
+The part `statement` MUST occur exactly once. A part `statement` without `prose` and without `item` parts gives no
+`texte.anforderung`, and `ersatz` is computed from the empty text. A part `item` without `prose` is an error.
 
 A link `href` is `#` followed by the `id` of an element (any form) and is written as that element's UUID. An `href`
 that names no element, or a link with a `rel` other than `required` and `related`, is an error.
@@ -204,7 +210,8 @@ these MUST match, starting at that `{{`, else it is an error:
   does not start with `insert:`. The text names the parameter whose `norm(label)` equals `norm(text)`. If none does,
   it names no parameter. If more than one does, it is an error.
 
-`\s` means white space as defined in section 4.3. The scan continues after the end of the placeholder.
+`\s` means white space as defined in section 4.3. The scan continues after the end of the placeholder. An insert
+placeholder in a text that does not belong to a requirement (a practice or group title, a CSV cell) is an error.
 
 ### 4.3 White space, `norm(text)` and the statement text
 
@@ -218,8 +225,9 @@ U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000.
 
 As a consequence, line breaks, no-break spaces (U+00A0, U+202F) and ordinary spaces are equal in a hash.
 
-There is no Unicode normalisation. A text that contains a code point of the general category `Mn` (non-spacing mark)
-is an error: texts MUST be NFC, and decomposed German text shows up as such marks (ADR 0002, 7).
+There is no Unicode normalisation. Every string that this text passes through `norm`, including CSV cells used for
+a lookup, is an error if it contains a code point of the general category `Mn` (non-spacing mark): texts MUST be NFC,
+and decomposed German text shows up as such marks (ADR 0002, 7).
 
 The **statement text** is the `prose` of the part `statement`, followed, for every part named `item` inside it (depth
 first, in document order), by one U+0020 and that part's `prose`. No state up to `6d4a2b8` has `item` parts; this
