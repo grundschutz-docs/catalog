@@ -8,8 +8,9 @@ This is not an official BSI offering.
 
 ## Status
 
-**Nothing is built yet.** The repository holds its scaffolding; the first decisions follow as ADRs (in German) in
-[`docs/adr/`](docs/adr/). Until there is a release, nothing here is meant to be used.
+**Early, no release yet.** The decisions so far are ADRs (in German) in [`docs/adr/`](docs/adr/). The first
+component is the form guard (`cmd/formguard`): it derives the shape of every BSI state and stops when the shape is
+new. Until there is a release, nothing here is meant to be used.
 
 ## What it is going to contain
 

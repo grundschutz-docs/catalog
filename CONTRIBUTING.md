@@ -9,7 +9,15 @@ data does not cover.
 sh scripts/setup-git.sh    # once per clone: commit hooks and message template
 ```
 
-Build and test commands follow with the first code.
+Build and test (Go, standard library only):
+
+```sh
+go vet ./... && go test ./...
+go build -o formguard ./cmd/formguard
+# replay every BSI state through the form guard; needs a full clone of
+# https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek
+sh scripts/replay-states.sh <path to the BSI clone> ./formguard
+```
 
 ## Rules of this repository
 
