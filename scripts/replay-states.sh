@@ -3,9 +3,10 @@
 #   1. it stops at exactly the commits in conformance/states/expected-stops,
 #   2. the union of all states equals conformance/states/accepted-form.json.
 #
-# The states are the commits that changed the catalogue file, taken from
-# git log of a BSI clone up to the commit in conformance/bsi-head. They are
-# never typed by hand.
+# The states are the commits that changed an input: the catalogue file or a
+# file in the namespace directory (a catalogue commit can come before the
+# namespace files that fit it, as on 2026-12-18). They are taken from git log
+# of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
 #
 # Usage: replay-states.sh <BSI clone> <formguard binary>
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
@@ -38,7 +39,7 @@ accepted="$work/accepted.json"
 : > "$work/stops"
 
 # --full-history: no state may be dropped by history simplification at merges.
-states=$(git -C "$bsi" log --full-history --no-merges --format=%H --reverse "$head" -- "$catalog")
+states=$(git -C "$bsi" log --full-history --no-merges --format=%H --reverse "$head" -- "$catalog" "$namespaces")
 [ -n "$states" ] || { echo "replay: no states found" >&2; exit 2; }
 count=0
 for c in $states; do
