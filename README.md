@@ -8,19 +8,23 @@ This is not an official BSI offering.
 
 ## Status
 
-**Early, no release yet.** The decisions so far are ADRs (in German) in [`docs/adr/`](docs/adr/). The first
-component is the form guard (`cmd/formguard`): it derives the shape of every BSI state and stops when the shape is
-new. Until there is a release, nothing here is meant to be used.
+**Early, no release yet.** Nothing here is meant to be used until there is a release.
+
+What exists:
+
+- **Decisions** as ADRs (in German) in [`docs/adr/`](docs/adr/).
+- **The form guard** (`cmd/formguard`): it derives the shape of a BSI state and stops when the shape is new, a
+  required field is missing or a reference does not resolve. Every pull request replays all past BSI states through
+  it (`scripts/replay-states.sh`); a state is every BSI commit that changes the catalogue or a namespace file.
+- **The specification of the fact book**, as a draft: [`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md).
 
 ## What it is going to contain
 
-- **One translation** of the BSI format into a documented canonical form, with a written specification and test
-  vectors that every implementation must reproduce.
-- **A fact book per BSI state:** one line per requirement, with facts and checksums instead of the wording. It is
-  produced twice, by two independent readers in two languages that share no code, and both results must match
-  byte for byte.
-- **A form guard** that notices when the BSI changes the shape of its data and stops before anything is released.
-- **All past BSI states as a regression suite.**
+- **A fact book per BSI state:** one line per practice, group, requirement and target object, with facts and
+  checksums instead of the wording. It is produced twice, by two independent readers in two languages that share no
+  code, and both results must match byte for byte.
+- **Test vectors** for the specification, added once two implementations agree on them.
+- **All past BSI states as a regression suite** for the fact book, as the form guard has today.
 - **Releases** with a manifest, checksums and provenance back to the BSI commit.
 
 ## Licence
