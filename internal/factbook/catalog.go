@@ -2,6 +2,7 @@ package factbook
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -29,6 +30,7 @@ type reader struct {
 	tables   map[string]*table
 	byID     map[string]*element
 	elements []*element // in document order
+	tree     map[uintptr]bool
 }
 
 // walk reads the tree of section 1.3 and collects every element.
@@ -41,6 +43,7 @@ func (r *reader) walk(root object) error {
 	if !ok {
 		return fmt.Errorf("catalogue: \"catalog\" is not an object")
 	}
+	r.markTree(cat)
 	if _, ok := cat["controls"]; ok {
 		return fmt.Errorf("catalogue: catalog.controls is a placement the specification does not allow")
 	}
@@ -62,9 +65,8 @@ func (r *reader) walk(root object) error {
 			if err != nil {
 				return err
 			}
-			// SPEC-QUESTION: "Any other placement of groups or controls is
-			// an error." Here a key "groups" under a group is an error even
-			// when its list is empty.
+			// Section 1.3: a groups key in any other place is an error,
+			// even with an empty list.
 			if _, ok := g["groups"]; ok {
 				return fmt.Errorf("%s: groups below a group are not allowed", ge.where)
 			}
@@ -76,7 +78,7 @@ func (r *reader) walk(root object) error {
 			return err
 		}
 	}
-	return nil
+	return r.checkPlacement(root, "$")
 }
 
 func (r *reader) controls(o object, where string, practice, group, parent *element) error {
@@ -120,7 +122,7 @@ func (r *reader) add(art string, o object, where string, practice, group, parent
 	if e.props, err = readProps(o, e.where); err != nil {
 		return nil, err
 	}
-	if err := checkPartProps(o, e.where); err != nil {
+	if err := checkParts(o, e.where); err != nil {
 		return nil, err
 	}
 	uuid, ok, err := e.props.value("alt-identifier")
@@ -146,27 +148,96 @@ func (r *reader) add(art string, o object, where string, practice, group, parent
 		e.kennung = id
 	}
 	r.byID[id] = e
+	r.markTree(o)
 	r.elements = append(r.elements, e)
 	return e, nil
 }
 
-// checkPartProps applies the rule "a prop name that occurs more than once on
-// one part is an error" to every part of the element, at any depth.
-func checkPartProps(o object, where string) error {
+// checkParts applies section 1.3 to the parts of an element: a part name
+// that occurs more than once on the element is an error, and so is a prop
+// name that occurs more than once on one part, at any depth.
+func checkParts(o object, where string) error {
 	parts, _, err := getObjects(o, "parts", where)
 	if err != nil {
 		return err
 	}
+	seen := map[string]bool{}
+	for i, p := range parts {
+		at := fmt.Sprintf("%s, parts[%d]", where, i)
+		n, ok, err := getString(p, "name", at)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if seen[n] {
+				return fmt.Errorf("%s: the part name %q occurs more than once on the element", where, n)
+			}
+			seen[n] = true
+		}
+	}
+	return checkPartProps(parts, where)
+}
+
+func checkPartProps(parts []object, where string) error {
 	for i, p := range parts {
 		at := fmt.Sprintf("%s, parts[%d]", where, i)
 		if _, err := readProps(p, at); err != nil {
 			return err
 		}
-		if err := checkPartProps(p, at); err != nil {
+		sub, _, err := getObjects(p, "parts", at)
+		if err != nil {
+			return err
+		}
+		if err := checkPartProps(sub, at); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkPlacement rejects a groups or controls key in any object that is not
+// the catalog or an element (section 1.3), even if its list is empty. The
+// wrong keys on the catalog and on elements are rejected by walk.
+func (r *reader) checkPlacement(v any, path string) error {
+	switch t := v.(type) {
+	case object:
+		if !r.treeObject(t) {
+			for _, k := range []string{"groups", "controls"} {
+				if _, ok := t[k]; ok {
+					return fmt.Errorf("%s: a %q key is not allowed here", path, k)
+				}
+			}
+		}
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if err := r.checkPlacement(t[k], path+"."+k); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for i, e := range t {
+			if err := r.checkPlacement(e, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// treeObject reports whether o is the catalog object or an element.
+func (r *reader) treeObject(o object) bool {
+	return r.tree[reflect.ValueOf(o).Pointer()]
+}
+
+func (r *reader) markTree(o object) {
+	if r.tree == nil {
+		r.tree = map[uintptr]bool{}
+	}
+	r.tree[reflect.ValueOf(o).Pointer()] = true
 }
 
 // entries builds every entry of the fact book, unsorted.
@@ -273,9 +344,8 @@ func (r *reader) praktik(e *element) (map[string]any, error) {
 				return nil, err
 			}
 		default:
-			// SPEC-QUESTION: "prose of the part named overview" assumes one
-			// such part. Two of them are an error here, as the text does
-			// not say which one to take.
+			// Section 1.3: a part name twice on one element is an error
+			// (checkParts reports it first).
 			return nil, fmt.Errorf("%s: more than one part named overview", e.where)
 		}
 	} else if p, ok := e.props.byName["label"]; ok && p.hasRemarks {
@@ -297,10 +367,7 @@ func (r *reader) praktik(e *element) (map[string]any, error) {
 		entry["sort_id"] = sortID
 	}
 
-	// SPEC-QUESTION: "the row of practices.csv whose Kürzel equals kennung"
-	// is read as byte equality, not as the norm comparison of section 4.1
-	// (which the text names only for lookups of list props and handlungswort).
-	// A cell "GC " would not match the practice GC.
+	// Section 3.1: Kürzel is compared byte for byte with kennung.
 	t2 := r.tables["practices.csv"]
 	row := -1
 	for i := range t2.rows {
@@ -313,11 +380,19 @@ func (r *reader) praktik(e *element) (map[string]any, error) {
 		addCode(entry, "praktik-nicht-in-csv")
 		return entry, nil
 	}
-	// SPEC-QUESTION: schwerpunkt is "absent if there is no such row"; an
-	// empty cell in an existing row is written as "" here, unlike the
-	// zielobjekt columns, which the text makes absent when empty.
-	entry["schwerpunkt"] = t2.cell(row, "Schwerpunkt")
+	// Section 3.1: schwerpunkt is absent if the cell is empty.
+	if s := t2.cell(row, "Schwerpunkt"); s != "" {
+		entry["schwerpunkt"] = s
+	}
+	// SPEC-QUESTION: nummerierung is "optional: as schwerpunkt". Read here as
+	// the same rule applied to its own cell: an empty Nummerierung cell gives
+	// no field (and no error), independent of the Schwerpunkt cell. The other
+	// reading ties it to the Schwerpunkt cell (row "PA,,1" would then give no
+	// nummerierung, row "PA,M," an error).
 	num := t2.cell(row, "Nummerierung")
+	if num == "" {
+		return entry, nil
+	}
 	if !digitsNoLeadingZero(num) {
 		return nil, fmt.Errorf("practices.csv: Nummerierung %q of %s is not decimal digits without leading zeros", num, e.kennung)
 	}

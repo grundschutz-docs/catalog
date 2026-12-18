@@ -53,7 +53,8 @@ func (r *reader) anforderung(e *element) (map[string]any, error) {
 		return nil, err
 	}
 
-	// The part statement exactly once, guidance at most once.
+	// The part statement exactly once; a second part with the same name
+	// (guidance included) is rejected by checkParts (section 1.3).
 	statements, err := namedParts(e.raw, e.where, "statement")
 	if err != nil {
 		return nil, err
@@ -70,9 +71,6 @@ func (r *reader) anforderung(e *element) (map[string]any, error) {
 	guidance, err := namedParts(e.raw, e.where, "guidance")
 	if err != nil {
 		return nil, err
-	}
-	if len(guidance) > 1 {
-		return nil, fmt.Errorf("%s: the part guidance occurs %d times", e.where, len(guidance))
 	}
 
 	// Raw values of the props written as they are.
@@ -118,7 +116,7 @@ func (r *reader) anforderung(e *element) (map[string]any, error) {
 	if hasStmtText {
 		texts["anforderung"] = stmtText
 	}
-	if len(guidance) == 1 {
+	if len(guidance) > 0 {
 		if t, ok, err := getString(guidance[0], "prose", e.where+", part guidance"); err != nil {
 			return nil, err
 		} else if ok {
@@ -220,10 +218,12 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 			return nil, nil, err
 		}
 		if !ok {
-			// SPEC-QUESTION: the specification does not say that a
-			// parameter has an id. Without one, form-gemischt:parameter
-			// and the insert placeholder are undefined. Here: an error.
+			// Section 1.3: a parameter without id is an error.
 			return nil, nil, fmt.Errorf("%s: parameter without id", at)
+		}
+		if ids[id] > 0 {
+			// Section 1.3: two parameters with the same id are an error.
+			return nil, nil, fmt.Errorf("%s: two parameters with the id %q", at, id)
 		}
 		ids[id]++
 		label, ok, err := getString(p, "label", at)
@@ -231,8 +231,7 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 			return nil, nil, err
 		}
 		if !ok {
-			// SPEC-QUESTION: parameter[].label is not marked optional and
-			// has no empty value; a parameter without label is an error here.
+			// Section 1.3: a parameter without label is an error.
 			return nil, nil, fmt.Errorf("%s: parameter without label", at)
 		}
 		params = append(params, param{id: id, label: label})
@@ -248,10 +247,7 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 			return nil, nil, fmt.Errorf("%s, label: %w", at, err)
 		}
 		params[i].normLabel = n
-		// SPEC-QUESTION: the rule against a prop name that occurs twice
-		// names elements and parts, not parameters. A parameter with two
-		// alt-identifier props has no single value for alt; here the rule
-		// is applied to parameters as well.
+		// Section 1.3: a prop name twice on a parameter is an error.
 		ps, err := readProps(p, at)
 		if err != nil {
 			return nil, nil, err
@@ -325,8 +321,7 @@ func statementText(stmt object, where string) (string, bool, error) {
 					return err
 				}
 				if !iok {
-					// SPEC-QUESTION: "that part's prose" assumes an item has
-					// prose. An item without prose is an error here.
+					// Section 3.3: an item without prose is an error.
 					return fmt.Errorf("%s: part item without prose", pat)
 				}
 				b.WriteString(" ")
@@ -339,10 +334,8 @@ func statementText(stmt object, where string) (string, bool, error) {
 		}
 		return nil
 	}
-	// SPEC-QUESTION: a statement without prose. Here the statement text is
-	// absent (no texte.anforderung) unless the statement has item parts; then
-	// it is the empty prose followed by the items. ersatz is then computed
-	// from the empty text.
+	// Section 3.3: a statement without prose and without items gives no
+	// texte.anforderung; ersatz is then computed from the empty text.
 	if err := items(stmt, where); err != nil {
 		return "", false, err
 	}
@@ -378,9 +371,7 @@ func (r *reader) links(e *element, entry map[string]any) error {
 	if err != nil {
 		return err
 	}
-	// SPEC-QUESTION: "UUIDs of the elements the links ... point to, sorted"
-	// does not say what two links to the same element give. Read here as the
-	// set of elements: each UUID once.
+	// Section 3.3: each UUID once, sorted.
 	sets := map[string]map[string]bool{"required": {}, "related": {}}
 	for i, l := range links {
 		at := fmt.Sprintf("%s, links[%d]", e.where, i)

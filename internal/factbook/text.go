@@ -82,17 +82,10 @@ func scanPlaceholders(text string, ids paramIDs) ([]placeholder, error) {
 		}
 		at := i + j
 		if p, ok := matchInsert(text, at); ok {
-			switch ids[p.value] {
-			case 0:
+			// Parameter ids are unique (section 1.3, checked when the
+			// parameters are read), so the count is 0 or 1.
+			if ids[p.value] == 0 {
 				return nil, fmt.Errorf("insert placeholder %q names no parameter of the element", text[p.start:p.end])
-			case 1:
-			default:
-				// SPEC-QUESTION: section 4.2 says the captured id MUST name a
-				// parameter, but not what happens if two parameters of the
-				// element share the id (OSCAL says ids are unique, the
-				// specification does not check it). Here: an error, as for
-				// a label placeholder that names more than one parameter.
-				return nil, fmt.Errorf("insert placeholder %q names %d parameters of the element", text[p.start:p.end], ids[p.value])
 			}
 			out = append(out, p)
 			i = p.end
@@ -187,14 +180,8 @@ func decodeRune(s string, i int) (rune, int) {
 // checkMarks rejects a text with a code point of the general category Mn
 // (section 4.3): texts must be NFC, decomposed German text shows up as Mn.
 //
-// SPEC-QUESTION: "A text that contains a code point of the general category
-// Mn is an error" does not say which strings are texts. Here: every string
-// that goes through norm (all names and texte, list items, the cells of the
-// columns that are looked up, the Zielobjekt column). Not checked: values
-// written as they are (kennung, UUIDs, pflichtgrad, stufe, schwerpunkt ...)
-// and columns that are never read. Also open: the Unicode version that
-// defines Mn and the simple lowercase mapping; this reader uses the tables of
-// the Go release that builds it (unicode.Version).
+// Section 4.3: every string passed through norm, CSV cells used for a lookup
+// included. The tables are those of Unicode 17.0.0 (see UnicodeVersion).
 func checkMarks(text string) error {
 	for _, r := range text {
 		if unicode.Is(unicode.Mn, r) {
@@ -209,12 +196,9 @@ func checkMarks(text string) error {
 // belongs to (nil if none). A text with a code point of category Mn, or with
 // "{{" that starts no valid placeholder, is an error.
 //
-// SPEC-QUESTION: norm step 1 applies section 4.2 to every name, but an insert
-// placeholder "MUST name a parameter of the same element". For names outside
-// a requirement (practice and group titles, descriptions, CSV cells) there is
-// no parameter, so an insert placeholder there is an error; a label
-// placeholder there just becomes {{param}}. List items of a requirement are
-// checked against the parameters of that requirement.
+// Section 4.2: an insert placeholder in a text that does not belong to a
+// requirement (ids nil) is an error. List items of a requirement are checked
+// against the parameters of that requirement.
 func norm(text string, ids paramIDs) (string, error) {
 	if err := checkMarks(text); err != nil {
 		return "", err

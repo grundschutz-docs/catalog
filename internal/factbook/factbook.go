@@ -12,7 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"unicode"
 )
+
+// UnicodeVersion is the version whose character properties (general
+// category, simple lowercase mapping) the specification prescribes. White
+// space is a fixed list (section 4.3) and does not depend on the tables.
+const UnicodeVersion = "17.0.0"
 
 // MaxCatalogBytes is the size limit of the catalogue (section 1.1).
 const MaxCatalogBytes = 64 << 20
@@ -85,6 +91,9 @@ func ReadFiles(catalogPath, namespaceDir string) (*Book, error) {
 // Build makes the fact book from the catalogue bytes and the namespace files,
 // keyed by file name (see NamespaceFiles).
 func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
+	if unicode.Version != UnicodeVersion {
+		return nil, fmt.Errorf("built with Unicode %s tables, the specification requires %s", unicode.Version, UnicodeVersion)
+	}
 	if len(catalog) > MaxCatalogBytes {
 		return nil, fmt.Errorf("catalogue: larger than %d bytes", MaxCatalogBytes)
 	}
@@ -166,12 +175,7 @@ func sortEntries(entries []map[string]any) error {
 	sort.SliceStable(entries, func(i, j int) bool { return less(entries[i], entries[j]) < 0 })
 	for i := 1; i < len(entries); i++ {
 		if less(entries[i-1], entries[i]) == 0 {
-			// SPEC-QUESTION: the specification calls these fields keys and
-			// makes a duplicate an error only for zielobjekt (section 3.4).
-			// For praktik, gruppe and anforderung it says nothing; two
-			// entries with the same key would make the order of section 2.2
-			// undefined. Here: an error, by the rule "where this text does
-			// not say which of the two applies, it is an error".
+			// Section 1.3: two entries of one kind with the same key.
 			return fmt.Errorf("two %s entries with the key %v", entries[i]["art"], entryKey(entries[i]))
 		}
 	}
