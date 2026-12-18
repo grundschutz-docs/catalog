@@ -1,6 +1,7 @@
 // Package strictjson reads untrusted JSON and rejects what encoding/json would
-// accept silently: invalid UTF-8 (replaced by U+FFFD), duplicate object keys
-// (the last one wins), trailing data and input above a size limit.
+// accept silently: invalid UTF-8 and unpaired surrogate escapes (both replaced
+// by U+FFFD), duplicate object keys (the last one wins), trailing data, deep
+// nesting and input above a size limit.
 //
 // Values are returned as map[string]any, []any, string, json.Number, bool and nil.
 package strictjson
@@ -33,6 +34,9 @@ func Decode(r io.Reader, limit int64) (any, error) {
 func DecodeBytes(data []byte) (any, error) {
 	if !utf8.Valid(data) {
 		return nil, errors.New("input is not valid UTF-8")
+	}
+	if err := checkSurrogates(data); err != nil {
+		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
@@ -99,4 +103,70 @@ func value(dec *json.Decoder, depth int) (any, error) {
 	default:
 		return t, nil
 	}
+}
+
+// checkSurrogates rejects \uXXXX escapes that encode half of a surrogate pair
+// without its other half. It scans string literals only and follows escapes,
+// so a literal backslash (\\) followed by "ud800" is not mistaken for one.
+func checkSurrogates(data []byte) error {
+	inString := false
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		if !inString {
+			if c == '"' {
+				inString = true
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = false
+		case '\\':
+			if i+1 >= len(data) {
+				return nil // the decoder reports the truncated string
+			}
+			if data[i+1] != 'u' {
+				i++ // skip the escaped character
+				continue
+			}
+			r, ok := hex4(data, i+2)
+			if !ok {
+				return nil // the decoder reports the malformed escape
+			}
+			switch {
+			case r >= 0xD800 && r <= 0xDBFF:
+				low, ok := hex4(data, i+8)
+				if i+7 >= len(data) || data[i+6] != '\\' || data[i+7] != 'u' || !ok || low < 0xDC00 || low > 0xDFFF {
+					return fmt.Errorf("unpaired surrogate escape at offset %d", i)
+				}
+				i += 11
+			case r >= 0xDC00 && r <= 0xDFFF:
+				return fmt.Errorf("unpaired surrogate escape at offset %d", i)
+			default:
+				i += 5
+			}
+		}
+	}
+	return nil
+}
+
+func hex4(data []byte, at int) (rune, bool) {
+	if at+4 > len(data) {
+		return 0, false
+	}
+	var r rune
+	for _, c := range data[at : at+4] {
+		r <<= 4
+		switch {
+		case c >= '0' && c <= '9':
+			r |= rune(c - '0')
+		case c >= 'a' && c <= 'f':
+			r |= rune(c - 'a' + 10)
+		case c >= 'A' && c <= 'F':
+			r |= rune(c - 'A' + 10)
+		default:
+			return 0, false
+		}
+	}
+	return r, true
 }

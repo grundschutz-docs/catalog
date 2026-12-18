@@ -27,10 +27,26 @@ func TestRejects(t *testing.T) {
 		"trailing garbage":       `{"a":1} x`,
 		"truncated":              `{"a":[1,2`,
 		"nesting beyond the cap": deep,
+		"lone high surrogate":    `["\ud800"]`,
+		"lone low surrogate":     `["\udc00"]`,
+		"high then non-low":      `["\ud800\u0041"]`,
+		"high at the end":        `["x\ud83d"]`,
 	}
 	for name, in := range cases {
 		if _, err := DecodeBytes([]byte(in)); err == nil {
 			t.Errorf("%s: accepted %q", name, in)
+		}
+	}
+}
+
+func TestAcceptsPairsAndEscapedBackslash(t *testing.T) {
+	for _, in := range []string{
+		`["\ud83d\ude00"]`, // a valid pair (emoji)
+		`["\\ud800"]`,      // a literal backslash followed by the text ud800
+		`["\u00fc\n\"x"]`,
+	} {
+		if _, err := DecodeBytes([]byte(in)); err != nil {
+			t.Errorf("rejected %s: %v", in, err)
 		}
 	}
 }
