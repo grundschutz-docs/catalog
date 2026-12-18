@@ -7,7 +7,9 @@
 //	control.props[label] card=1           a path occurs once per element
 //	control.id shapes=_uuid               the kinds of value found at a path in one state
 //	control.parts[statement].prose marks=insert|dbrace
-//	                                      micro-syntax found in the texts at a path
+//	                                      micro-syntax found in the texts at a path,
+//	                                      and "combining" for combining marks (texts
+//	                                      must be NFC, readers do not normalise)
 //	control.props[sec_level] value=...    a value of a closed enumeration
 //	control.props[sec_level] ns=...       the namespace a prop refers to
 //	control has subcontrol                which element contains which
@@ -38,6 +40,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // FormatVersion is the version of the accepted-shape file.
@@ -364,6 +367,12 @@ func (d *deriver) fields(x any, path string, counts map[string]int, top bool) {
 				if strings.Contains(s, m.text) {
 					add(d.marks, path, m.name)
 				}
+			}
+			// Readers do not normalise Unicode (ADR 0002): texts must already be
+			// NFC. For German text, decomposed characters show up as combining
+			// marks, so their first appearance at a path stops the state.
+			if strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Mn, r) }) {
+				add(d.marks, path, "combining")
 			}
 			if path == "catalog.metadata.oscal-version" {
 				d.statements[path+" value="+s] = true
