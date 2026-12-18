@@ -54,7 +54,7 @@ sortierten Schlüsseln, ohne Leerzeichen und **nur in ASCII**:
 - Freie Texte und Namen (Titel, Anforderungstext, Erläuterung, Labels von Parametern) stehen nur als SHA-256 über den
   normalisierten Text darin, nie im Wortlaut.
 - Kennungen, UUIDs, Zahlen und Werte geschlossener Aufzählungen stehen als Wert darin. Ist ein solcher Wert nicht
-  ASCII, wird er nach Unicode-NFC mit `\uXXXX` in Kleinbuchstaben geschrieben. Die vollständige Liste der Felder und
+  ASCII, wird er mit `\uXXXX` in Kleinbuchstaben geschrieben. Die vollständige Liste der Felder und
   ihrer Behandlung legt die Spezifikation fest.
 
 **3. Schlüssel je Art, so wie gemessen.** Ein lesbares Label ist nie Teil eines Schlüssels.
@@ -73,7 +73,7 @@ der Gruppe bleibt leer.
 
 **4. Ersatzschlüssel und Brücke.** Jede Anforderung hat einen Ersatzschlüssel aus dem Inhalt nach der Regel des BSI
 für gleiche Anforderungen: `statement` mit seinen `item`-Parts in Reihenfolge, Platzhalter durch das Label des
-Parameters ersetzt, Unicode-NFC, ohne Groß- und Kleinschreibung, Leerraum zusammengefasst. Bricht ein Schlüssel
+Parameters ersetzt, ohne Groß- und Kleinschreibung, Leerraum zusammengefasst. Bricht ein Schlüssel
 (neu vergebene UUIDs), wird daraus eine **Brücke** vom alten zum neuen Schlüssel vorgeschlagen.
 - Vorgeschlagen werden nur eindeutige 1:1-Treffer. Mehrdeutige Treffer ergeben keinen Vorschlag.
 - Ein Vorschlag, bei dem sich zugleich die Praktik geändert hat, wird eigens markiert.
@@ -90,9 +90,11 @@ Formen, zu einem festen `{{param}}`. Welcher Parameter an welcher Stelle steht, 
 in den Klammern. Passt ein Platzhalter zu keinem Parameter, steht das als Widerspruch im Faktenbuch. Die genaue
 Syntax beider Formen legt die Spezifikation fest.
 
-**7. Normalisierung.** Vor dem Hashen werden Leerraum zusammengefasst und Zeichen nach einer festen Tabelle
-vereinheitlicht. Anders als beim Ersatzschlüssel bleibt die Groß- und Kleinschreibung erhalten, damit jede Änderung
-am Wortlaut auffällt.
+**7. Normalisierung.** Vor dem Hashen wird Leerraum zusammengefasst. Anders als beim Ersatzschlüssel bleibt die Groß-
+und Kleinschreibung erhalten, damit jede Änderung am Wortlaut auffällt. Eine Unicode-Normalisierung gibt es nicht: Texte
+müssen bereits in NFC vorliegen, und der Formwächter hält an, sobald in einem Text ein kombinierendes Zeichen auftaucht.
+Für deutschen Text ist das die Form, in der eine andere Schreibweise desselben Zeichens auftritt („u“ mit
+kombinierendem Trema statt „ü“).
 
 **8. Eindeutige Grundregeln.** „Leer“, `null` und „fehlt“ sind verschieden und je Feld festgelegt. Sortiert wird nach
 Bytes. Doppelte Einträge in einer Menge führen zur Ablehnung, sie werden nicht still entfernt.
@@ -143,6 +145,10 @@ nicht aus den Rohdaten.
   (GEB.9.1.3 und GEB.9.1.4 unterscheiden sich nur im Parameter). Mit Label gibt es keines.
 - **Lesart nach Datum** („ab 2026-12-18 neue Form“). Das Datum eines Commits sagt nichts über die Form, und `91e640d`
   zeigt, dass ein Stand Formen mischen kann.
+- **Unicode-NFC im Leser** (über `golang.org/x/text`, die Standardbibliothek von Go kann es nicht). Normalisiert auch
+  künftige Texte in anderer Schreibweise ohne Halt, bringt aber eine Abhängigkeit in einen Leser, der nur die
+  Standardbibliothek nutzen soll. Gemessen sind alle Stände bereits NFC. Sollte sich das ändern, hält der Formwächter an,
+  und NFC wird dann bewusst nachgerüstet.
 - **Einfacher Hash statt Merkle-Wurzel.** Gleich gut für den Vergleich ganzer Stände. Die Merkle-Wurzel kostet kaum
   mehr und lässt später Nachweise für einzelne Einträge zu, ohne den Fingerabdruck zu ändern.
 
@@ -179,7 +185,10 @@ nicht aus den Rohdaten.
     falschen 1:1-Treffer erzeugen. Dafür gibt es die Markierung bei geänderter Praktik und die Bestätigung durch einen
     Menschen.
   - Für Gruppen und Praktiken ist das Verfahren nicht simuliert.
-- **Noch nicht festgelegt** und Sache der Spezifikation: die Tabelle der Normalisierung, die Syntax der Platzhalter,
+- **NFC gemessen:** In allen 14 Ständen ist jeder der rund 1,4 Millionen Texte bereits NFC, und kein Text enthält ein
+  kombinierendes Zeichen. Das gilt auch für die CSV-Dateien des Stands `91e640d`. Die Prüfung des Formwächters erkennt
+  zerlegte Schreibweisen über kombinierende Zeichen, nicht jede denkbare Abweichung von NFC.
+- **Noch nicht festgelegt** und Sache der Spezifikation: die Syntax der Platzhalter,
   die Felder und Bytes eines Blatts von `fb1` samt der Reihenfolge der Arten und der Schreibweise zusammengesetzter
   Schlüssel. Bis dahin ist die Byte-Gleichheit zweier Implementierungen ein Ziel, kein Nachweis.
 
