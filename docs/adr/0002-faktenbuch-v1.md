@@ -118,7 +118,7 @@ Fingerabdruck, entsteht `fb2`, und im Übergang werden beide angegeben. Der Fing
 |---|---|
 | Schlüssel im JSON umsortieren, Leerraum ändern | byte-gleich, `fb1` gleich |
 | Anforderung umnummerieren (Label und, in der alten Form, `id` und Links) | nur der Fakt der Kennung dieser Anforderung ändert sich |
-| Label eines Parameters ändern | Text-Prüfsummen gleich, nur der Fakt des Labels ändert sich |
+| Label eines Parameters ändern | Text-Prüfsummen gleich, nur der Fakt des Labels und der Ersatzschlüssel ändern sich (der Ersatzschlüssel enthält das Label, Entscheidung 4) |
 
 **13. Ein Faktenbuch je Stand, für alle Stände.** Auch Verläufe über mehrere Stände entstehen aus Faktenbüchern,
 nicht aus den Rohdaten.
