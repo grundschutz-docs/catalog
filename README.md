@@ -8,7 +8,7 @@ This is not an official BSI offering.
 
 ## Status
 
-**Nothing is built yet.** The repository holds its scaffolding; the first decisions follow as ADRs in
+**Nothing is built yet.** The repository holds its scaffolding; the first decisions follow as ADRs (in German) in
 [`docs/adr/`](docs/adr/). Until there is a release, nothing here is meant to be used.
 
 ## What it is going to contain

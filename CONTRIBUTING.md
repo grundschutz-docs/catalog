@@ -54,6 +54,10 @@ The `commit-msg` hook checks this locally, and a CI job checks every commit and 
 A decision that shapes the structure, the data, the interfaces, security or the dependencies is written down as an
 ADR in [`docs/adr/`](docs/adr/) before it is implemented. Use [`0000-template.md`](docs/adr/0000-template.md).
 
+ADRs are written in German, because Grundschutz++ is meant mostly for German companies and institutions. Code,
+comments, commit messages, the specification and the other files of the repository are in English. German terms stay
+where they are names, for example the field names of the canonical form.
+
 ## Working with AI
 
 Using AI to help write a pull request, including the actual code, is fine here. This project is built that way. No disclosure is required, there is no "explain every line" gate, and nobody gets a hard time for using the tools they have.
