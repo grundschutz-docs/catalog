@@ -1,0 +1,12 @@
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Go
+/bin/
+
+# internal notes for AI tools, never committed
+CLAUDE.md

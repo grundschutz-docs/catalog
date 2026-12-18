@@ -1,0 +1,15 @@
+version = 1
+
+# Default: the project's own code, specification and documentation.
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Bruno Deanoz"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Files derived from the BSI catalogue. Later annotations win over earlier ones.
+[[annotations]]
+path = ["conformance/states/**", "tests/vectors/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Bundesamt für Sicherheit in der Informationstechnik (BSI)"
+SPDX-License-Identifier = "CC-BY-SA-4.0"

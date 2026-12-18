@@ -1,0 +1,9 @@
+name: Idea or need
+description: Something the data does not cover yet
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true

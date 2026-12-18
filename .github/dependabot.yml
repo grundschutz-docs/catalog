@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Go and Python are added with the first code that has dependencies.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

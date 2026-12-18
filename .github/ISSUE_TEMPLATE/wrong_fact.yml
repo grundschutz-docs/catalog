@@ -1,0 +1,15 @@
+name: Wrong fact or misread BSI state
+description: A fact in the data does not match the BSI catalogue, or a BSI state is read incorrectly
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What is wrong, and what does the BSI catalogue say?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Requirement (ID or UUID)
+  - type: input
+    attributes:
+      label: Release or BSI commit
