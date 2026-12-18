@@ -1,23 +1,23 @@
-# NNNN: Short, concrete title of the decision
+# NNNN: Kurzer, konkreter Titel der Entscheidung
 
-Status: proposed | accepted | rejected | superseded by ADR NNNN, YYYY-MM-DD
+Status: vorgeschlagen | angenommen | verworfen | ersetzt durch ADR NNNN, JJJJ-MM-TT
 
-## Context
+## Kontext
 
-What problem is there? Which constraints and requirements apply? Why does this need deciding now? No solution yet.
+Welches Problem liegt vor? Welche Zwänge und Anforderungen gelten? Warum muss das jetzt entschieden werden? Noch keine Lösung.
 
-## Decision
+## Entscheidung
 
-What was decided, stated plainly and actively.
+Was entschieden wurde, klar und aktiv formuliert.
 
-## Alternatives
+## Alternativen
 
-Which other options were there, and why were they not taken?
+Welche anderen Möglichkeiten gab es, und warum wurden sie nicht gewählt?
 
-## Evidence and limits
+## Belege und Grenzen
 
-What was read or measured, with sources. What was only assumed and has not been checked.
+Was gelesen oder gemessen wurde, mit Quellen. Was nur angenommen und nicht geprüft wurde.
 
-## Consequences
+## Folgen
 
-What becomes easier, what becomes harder, what has to follow from this.
+Was leichter wird, was schwerer wird, was daraus folgen muss.
