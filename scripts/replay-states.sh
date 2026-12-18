@@ -1,0 +1,75 @@
+#!/bin/sh
+# Replays every BSI state through the form guard and checks two things:
+#   1. it stops at exactly the commits in conformance/states/expected-stops,
+#   2. the union of all states equals conformance/states/accepted-form.json.
+#
+# The states are the commits that changed the catalogue file, taken from
+# git log of a BSI clone up to the commit in conformance/bsi-head. They are
+# never typed by hand.
+#
+# Usage: replay-states.sh <BSI clone> <formguard binary>
+# Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
+
+set -u
+bsi="${1:-}"
+guard="${2:-}"
+if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ]; then
+  echo "usage: replay-states.sh <BSI clone> <formguard binary>" >&2
+  exit 2
+fi
+case "$guard" in /*) ;; *) guard="$PWD/$guard" ;; esac
+
+top=$(git rev-parse --show-toplevel) || exit 2
+head=$(cat "$top/conformance/bsi-head") || exit 2
+catalog='control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json'
+namespaces='documentation/namespaces'
+
+# A shallow clone would silently drop older states.
+if [ "$(git -C "$bsi" rev-parse --is-shallow-repository)" = true ]; then
+  echo "replay: $bsi is a shallow clone, older states would be missing" >&2
+  exit 2
+fi
+git -C "$bsi" cat-file -e "$head^{commit}" 2>/dev/null || { echo "replay: $head not in $bsi" >&2; exit 2; }
+
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+accepted="$work/accepted.json"
+: > "$work/stops"
+
+states=$(git -C "$bsi" log --format=%H --reverse "$head" -- "$catalog")
+[ -n "$states" ] || { echo "replay: no states found" >&2; exit 2; }
+count=0
+for c in $states; do
+  count=$((count + 1))
+  dir="$work/$c"
+  mkdir -p "$dir/ns" || exit 2
+  git -C "$bsi" show "$c:$catalog" > "$dir/cat.json" || exit 2
+  for f in $(git -C "$bsi" ls-tree --name-only "$c" "$namespaces/" | grep '\.csv$'); do
+    git -C "$bsi" show "$c:$f" > "$dir/ns/$(basename "$f")" || exit 2
+  done
+  if [ -f "$accepted" ]; then
+    "$guard" check -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" > "$dir/report"
+    code=$?
+    case $code in
+      0) echo "$c quiet" ;;
+      1) echo "$c STOP"; echo "$c" >> "$work/stops"; sed 's/^/    /' "$dir/report" | head -20 ;;
+      *) echo "replay: formguard failed on $c" >&2; exit 2 ;;
+    esac
+  else
+    echo "$c first state"
+  fi
+  "$guard" accept -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" || exit 2
+done
+
+status=0
+if ! diff -u "$top/conformance/states/expected-stops" "$work/stops"; then
+  echo "replay: the guard stopped at other commits than expected (above)" >&2
+  status=1
+fi
+if ! diff -u "$top/conformance/states/accepted-form.json" "$accepted" > "$work/form.diff"; then
+  head -40 "$work/form.diff"
+  echo "replay: the union of all states differs from conformance/states/accepted-form.json" >&2
+  status=1
+fi
+[ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected"
+exit "$status"

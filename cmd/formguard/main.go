@@ -1,0 +1,248 @@
+// Command formguard derives the shape of a BSI catalogue state and compares it
+// with the accepted shape. See internal/form for what a shape is.
+//
+//	formguard derive -catalog FILE [-namespaces DIR] [-accepted FILE]
+//	formguard check  -catalog FILE [-namespaces DIR]  -accepted FILE
+//	formguard accept -catalog FILE [-namespaces DIR]  -accepted FILE
+//
+// check exits with 0 when nothing new was found, 1 when the state has to stop
+// until a person has accepted its shape, and 2 on any error.
+package main
+
+import (
+	"encoding/csv"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/grundschutz-docs/catalog/internal/form"
+	"github.com/grundschutz-docs/catalog/internal/strictjson"
+)
+
+const (
+	maxCatalogue = 64 << 20 // bytes; the catalogue of 2026-12-18 has about 6 MB
+	maxCSV       = 16 << 20
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, "usage: formguard derive|check|accept -catalog FILE [-namespaces DIR] [-accepted FILE]")
+		return 2
+	}
+	cmd := args[0]
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	catalog := fs.String("catalog", "", "resolved catalogue JSON of the BSI state")
+	namespaces := fs.String("namespaces", "", "directory with the namespace CSV files of the same state")
+	acceptedPath := fs.String("accepted", "", "accepted shape (JSON)")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "formguard: unexpected argument %s\n", safe(fs.Arg(0)))
+		return 2
+	}
+	if *catalog == "" {
+		fmt.Fprintln(stderr, "formguard: -catalog is required")
+		return 2
+	}
+
+	var accepted *form.Form
+	if *acceptedPath != "" {
+		data, err := os.ReadFile(*acceptedPath)
+		switch {
+		case err == nil:
+			if accepted, err = form.Parse(data); err != nil {
+				fmt.Fprintf(stderr, "formguard: %v\n", err)
+				return 2
+			}
+		case errors.Is(err, os.ErrNotExist) && cmd == "accept":
+			accepted = &form.Form{Format: form.FormatVersion} // first state ever accepted
+		default:
+			fmt.Fprintf(stderr, "formguard: %v\n", err)
+			return 2
+		}
+	}
+
+	var knownEnums []string
+	if accepted != nil {
+		knownEnums = accepted.Enums
+	}
+	current, err := deriveFiles(*catalog, *namespaces, knownEnums)
+	if err != nil {
+		fmt.Fprintf(stderr, "formguard: %v\n", err)
+		return 2
+	}
+
+	switch cmd {
+	case "derive":
+		return write(stdout, stderr, current)
+	case "check":
+		if accepted == nil {
+			fmt.Fprintln(stderr, "formguard: check needs -accepted")
+			return 2
+		}
+		r := form.Compare(accepted, current)
+		report(stdout, r)
+		if r.Stopped() {
+			return 1
+		}
+		return 0
+	case "accept":
+		if accepted == nil {
+			fmt.Fprintln(stderr, "formguard: accept needs -accepted")
+			return 2
+		}
+		if err := writeFile(*acceptedPath, form.Accept(accepted, current)); err != nil {
+			fmt.Fprintf(stderr, "formguard: %v\n", err)
+			return 2
+		}
+		return 0
+	}
+	fmt.Fprintf(stderr, "formguard: unknown command %s\n", safe(cmd))
+	return 2
+}
+
+func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, error) {
+	f, err := os.Open(catalogPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	doc, err := strictjson.Decode(f, maxCatalogue)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(catalogPath), err)
+	}
+	headers := map[string][]string{}
+	if nsDir != "" {
+		if headers, err = csvHeaders(nsDir); err != nil {
+			return nil, err
+		}
+	}
+	return form.Derive(doc, headers, knownEnums)
+}
+
+// csvHeaders reads the header row of every *.csv file in dir.
+func csvHeaders(dir string) (map[string][]string, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.csv"))
+	if err != nil {
+		return nil, err
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("%s: no CSV files", dir)
+	}
+	sort.Strings(paths)
+	out := map[string][]string{}
+	for _, p := range paths {
+		data, err := readLimited(p, maxCSV)
+		if err != nil {
+			return nil, err
+		}
+		if !utf8.Valid(data) {
+			return nil, fmt.Errorf("%s: not valid UTF-8", filepath.Base(p))
+		}
+		header, err := csv.NewReader(strings.NewReader(string(data))).Read()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+		out[filepath.Base(p)] = header
+	}
+	return out, nil
+}
+
+func readLimited(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s: larger than %d bytes", filepath.Base(path), limit)
+	}
+	return data, nil
+}
+
+func report(w io.Writer, r form.Report) {
+	if r.Stopped() {
+		fmt.Fprintf(w, "STOP: %d new statement(s) about the catalogue content. A person has to accept this shape.\n", len(r.Stop))
+		for _, s := range r.Stop {
+			fmt.Fprintf(w, "  + %s\n", safe(s))
+		}
+	} else {
+		fmt.Fprintln(w, "quiet: no new shape.")
+	}
+	if len(r.Info) > 0 {
+		fmt.Fprintf(w, "info: %d new statement(s) about metadata or back matter (do not stop):\n", len(r.Info))
+		for _, s := range r.Info {
+			fmt.Fprintf(w, "  + %s\n", safe(s))
+		}
+	}
+	if len(r.Gone) > 0 {
+		fmt.Fprintf(w, "info: %d accepted statement(s) not seen in this state (do not stop):\n", len(r.Gone))
+		for _, s := range r.Gone {
+			fmt.Fprintf(w, "  - %s\n", safe(s))
+		}
+	}
+}
+
+func write(stdout, stderr io.Writer, f *form.Form) int {
+	b, err := form.Marshal(f)
+	if err != nil {
+		fmt.Fprintf(stderr, "formguard: %v\n", err)
+		return 2
+	}
+	if _, err := stdout.Write(b); err != nil {
+		return 2
+	}
+	return 0
+}
+
+// writeFile replaces path atomically: a failed write leaves the old file.
+func writeFile(path string, f *form.Form) error {
+	b, err := form.Marshal(f)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".accepted-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// safe makes text from the BSI data harmless to print: control and
+// bidirectional formatting characters are shown as \uXXXX.
+func safe(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
