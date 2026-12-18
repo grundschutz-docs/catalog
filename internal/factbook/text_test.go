@@ -119,12 +119,11 @@ func TestPlaceholdersBothSyntaxes(t *testing.T) {
 }
 
 func TestPlaceholderErrors(t *testing.T) {
-	ids := paramIDs{"p1": 1, "dup": 2}
+	ids := paramIDs{"p1": 1}
 	for _, text := range []string{
-		"{{ insert: param, p2 }}",  // names no parameter
-		"{{ insert: param, dup }}", // names two parameters
-		"{{ insert: param, }}",     // no id
-		"{{ insert: param p1 }}",   // no comma
+		"{{ insert: param, p2 }}", // names no parameter
+		"{{ insert: param, }}",    // no id
+		"{{ insert: param p1 }}",  // no comma
 		"{{ insert: param, p1 x }}",
 		"{{ insert:param, p1}", // not closed: neither form matches
 		"{{ insert: param, p1", // not closed

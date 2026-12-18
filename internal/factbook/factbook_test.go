@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 func h(s string) string { return sha256hex(s) }
@@ -307,12 +308,29 @@ func TestElementErrors(t *testing.T) {
 		}, "occurs more than once"},
 		{"statement twice", func(c map[string]any) {
 			req2(c)["parts"] = append(req2(c)["parts"].([]any), map[string]any{"name": "statement", "prose": "x"})
-		}, "statement occurs 2 times"},
+		}, "part name \"statement\" occurs more than once"},
 		{"statement missing", func(c map[string]any) { req2(c)["parts"] = []any{} }, "statement occurs 0 times"},
 		{"guidance twice", func(c map[string]any) {
 			req2(c)["parts"] = append(req2(c)["parts"].([]any),
 				map[string]any{"name": "guidance", "prose": "x"}, map[string]any{"name": "guidance", "prose": "y"})
-		}, "guidance occurs 2 times"},
+		}, "part name \"guidance\" occurs more than once"},
+		{"other part name twice", func(c map[string]any) {
+			req2(c)["parts"] = append(req2(c)["parts"].([]any),
+				map[string]any{"name": "assessment-method"}, map[string]any{"name": "assessment-method"})
+		}, "part name \"assessment-method\" occurs more than once"},
+		{"overview twice on a practice", func(c map[string]any) {
+			practiceB(c)["parts"] = []any{map[string]any{"name": "overview", "prose": "a"}, map[string]any{"name": "overview", "prose": "b"}}
+		}, "part name \"overview\" occurs more than once"},
+		{"controls in a part", func(c map[string]any) {
+			statementOf(req1(c))["controls"] = []any{}
+		}, "\"controls\" key is not allowed"},
+		{"groups in a parameter", func(c map[string]any) {
+			req1(c)["params"].([]any)[0].(map[string]any)["groups"] = []any{}
+		}, "\"groups\" key is not allowed"},
+		{"controls at the top level", func(c map[string]any) { c["controls"] = []any{} }, "\"controls\" key is not allowed"},
+		{"groups in metadata", func(c map[string]any) {
+			catalogOf(c)["metadata"] = map[string]any{"x": []any{map[string]any{"groups": []any{}}}}
+		}, "\"groups\" key is not allowed"},
 		{"catalog.controls", func(c map[string]any) { catalogOf(c)["controls"] = []any{} }, "catalog.controls"},
 		{"groups below a group", func(c map[string]any) { group1(c)["groups"] = []any{} }, "groups below a group"},
 		{"groups below a requirement", func(c map[string]any) { req2(c)["groups"] = []any{} }, "groups below a requirement"},
@@ -375,7 +393,7 @@ func TestPracticeFields(t *testing.T) {
 	if !reflect.DeepEqual(pb["widersprueche"], strs("sort-id-doppelt", "sort-id-ungleich-nummerierung")) {
 		t.Errorf("PB widersprueche %v", pb["widersprueche"])
 	}
-	if pb["schwerpunkt"] != "" || pb["nummerierung"] != Number("0") {
+	if _, ok := pb["schwerpunkt"]; ok || pb["nummerierung"] != Number("0") {
 		t.Errorf("PB: %s", line(t, pb))
 	}
 	if _, ok := pb["beschreibung"]; ok {
@@ -455,9 +473,15 @@ func TestInsertPlaceholderErrorsInCatalogue(t *testing.T) {
 	c = fixture()
 	setProp(statementOf(req1(c)), "result", "x {{ offen")
 	buildErr(t, c, namespaces(), "starts no placeholder")
+	// Two parameters with the same id are an error even if no placeholder
+	// names them (section 1.3).
 	c = fixture()
-	req1(c)["params"].([]any)[1].(map[string]any)["id"] = "pa.1.1-prm1"
-	buildErr(t, c, namespaces(), "names 2 parameters")
+	r := req1(c)
+	r["params"].([]any)[1].(map[string]any)["id"] = "pa.1.1-prm1"
+	statementOf(r)["prose"] = "kein Platzhalter"
+	delProp(statementOf(r), "result")
+	delProp(statementOf(r), "result_specification")
+	buildErr(t, c, namespaces(), "two parameters with the id")
 }
 
 func TestParameterErrors(t *testing.T) {
@@ -579,5 +603,45 @@ func TestStatementItemsInEntry(t *testing.T) {
 	e := entry(t, build(t, c, namespaces()), "anforderung", uR2)
 	if e["texte"].(map[string]any)["anforderung"] != h("Etwas KANN sein. Punkt eins") {
 		t.Error("items not in the statement text")
+	}
+}
+
+func TestSchwerpunktEmptyIsAbsent(t *testing.T) {
+	// Section 3.1: schwerpunkt is absent if the cell is empty; the row still
+	// exists, so there is no praktik-nicht-in-csv and nummerierung is written.
+	ns := namespaces()
+	ns["practices.csv"] = "K\u00fcrzel,Schwerpunkt,Nummerierung\nPA,,1\n"
+	pa := entry(t, build(t, fixture(), ns), "praktik", uPA)
+	if _, ok := pa["schwerpunkt"]; ok {
+		t.Errorf("schwerpunkt present for an empty cell: %s", line(t, pa))
+	}
+	if pa["nummerierung"] != Number("1") || len(pa["widersprueche"].([]any)) != 0 {
+		t.Errorf("PA: %s", line(t, pa))
+	}
+	// Counter-check: a filled cell is written.
+	pa = entry(t, build(t, fixture(), namespaces()), "praktik", uPA)
+	if pa["schwerpunkt"] != "Methodik" {
+		t.Errorf("schwerpunkt %v", pa["schwerpunkt"])
+	}
+}
+
+func TestNummerierungEmptyIsAbsent(t *testing.T) {
+	ns := namespaces()
+	ns["practices.csv"] = "K\u00fcrzel,Schwerpunkt,Nummerierung\nPA,M,\n"
+	pa := entry(t, build(t, fixture(), ns), "praktik", uPA)
+	if _, ok := pa["nummerierung"]; ok {
+		t.Errorf("nummerierung present for an empty cell: %s", line(t, pa))
+	}
+	if len(pa["widersprueche"].([]any)) != 0 {
+		t.Errorf("sort-id compared with an absent nummerierung: %v", pa["widersprueche"])
+	}
+}
+
+func TestUnicodeVersion(t *testing.T) {
+	if UnicodeVersion != "17.0.0" {
+		t.Fatalf("UnicodeVersion %s", UnicodeVersion)
+	}
+	if unicode.Version != UnicodeVersion {
+		t.Fatalf("built with Unicode %s", unicode.Version)
 	}
 }

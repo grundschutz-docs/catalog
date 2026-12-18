@@ -19,14 +19,10 @@ type table struct {
 // is not used because it silently skips empty lines and turns CRLF inside
 // quoted fields into LF; both would change what the file says.
 //
-// SPEC-QUESTION: RFC 4180 ends records with CRLF; every namespace file of the
-// BSI ends lines with LF only. The specification says "RFC 4180" without
-// saying whether LF alone ends a record. This reader accepts both LF and CRLF
-// as the end of a record (a literal reading would reject every BSI file). A
-// line break inside a quoted field is kept byte for byte. A bare CR outside
-// quotes is an error, as RFC 4180 does not allow it in unquoted fields.
-// An empty line is a record with one empty field (RFC 4180), so it fails the
-// field count check unless the header has a single column.
+// Section 1.2: a row ends with LF or CRLF; an empty line is a row with one
+// empty field and fails the field count. A line break inside a quoted field
+// is kept byte for byte. A bare CR outside quotes is an error, as RFC 4180
+// does not allow it in unquoted fields.
 func parseCSV(file string, data []byte, required []string) (*table, error) {
 	if !utf8.Valid(data) {
 		return nil, fmt.Errorf("%s: not valid UTF-8", file)
