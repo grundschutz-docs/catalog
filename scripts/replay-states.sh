@@ -11,6 +11,7 @@
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
 
 set -u
+set -f # no globbing: file names from git are taken literally
 bsi="${1:-}"
 guard="${2:-}"
 if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ]; then
@@ -19,7 +20,7 @@ if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ]
 fi
 case "$guard" in /*) ;; *) guard="$PWD/$guard" ;; esac
 
-top=$(git rev-parse --show-toplevel) || exit 2
+top=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 head=$(cat "$top/conformance/bsi-head") || exit 2
 catalog='control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json'
 namespaces='documentation/namespaces'
@@ -36,7 +37,8 @@ trap 'rm -rf "$work"' EXIT
 accepted="$work/accepted.json"
 : > "$work/stops"
 
-states=$(git -C "$bsi" log --format=%H --reverse "$head" -- "$catalog")
+# --full-history: no state may be dropped by history simplification at merges.
+states=$(git -C "$bsi" log --full-history --no-merges --format=%H --reverse "$head" -- "$catalog")
 [ -n "$states" ] || { echo "replay: no states found" >&2; exit 2; }
 count=0
 for c in $states; do
@@ -44,15 +46,17 @@ for c in $states; do
   dir="$work/$c"
   mkdir -p "$dir/ns" || exit 2
   git -C "$bsi" show "$c:$catalog" > "$dir/cat.json" || exit 2
-  for f in $(git -C "$bsi" ls-tree --name-only "$c" "$namespaces/" | grep '\.csv$'); do
+  # Every file of the namespace directory, not only CSV: the guard lists them all.
+  git -C "$bsi" ls-tree --name-only "$c" "$namespaces/" > "$dir/files" || exit 2
+  while IFS= read -r f; do
     git -C "$bsi" show "$c:$f" > "$dir/ns/$(basename "$f")" || exit 2
-  done
+  done < "$dir/files"
   if [ -f "$accepted" ]; then
     "$guard" check -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" > "$dir/report"
     code=$?
     case $code in
       0) echo "$c quiet" ;;
-      1) echo "$c STOP"; echo "$c" >> "$work/stops"; sed 's/^/    /' "$dir/report" | head -20 ;;
+      1) echo "$c STOP"; echo "$c" >> "$work/stops"; sed "s/^/    /" "$dir/report" | head -40 ;;
       *) echo "replay: formguard failed on $c" >&2; exit 2 ;;
     esac
   else

@@ -57,18 +57,38 @@ func TestAcceptThenCheck(t *testing.T) {
 	if code != 1 || !strings.Contains(out, "STOP") || !strings.Contains(out, "columns=Kürzel|Neu|UUID") {
 		t.Fatalf("new CSV column: code %d, %s", code, out)
 	}
+
+	// A missing namespace file has to stop.
+	must(t, os.Remove(filepath.Join(ns, "practices.csv")))
+	must(t, os.WriteFile(filepath.Join(ns, "other.csv"), []byte("A\n1\n"), 0o644))
+	code, out, _ = call("check", "-catalog", cat, "-namespaces", ns, "-accepted", acc)
+	if code != 1 || !strings.Contains(out, "required file practices.csv") {
+		t.Fatalf("missing CSV file: code %d, %s", code, out)
+	}
 }
 
 func TestErrorsExitTwo(t *testing.T) {
-	dir := files(t, `{"catalog":{"a":1,"a":2}}`, "A\n")
+	dir := files(t, doc, "A\n1\n")
 	cat := filepath.Join(dir, "cat.json")
+	ns := filepath.Join(dir, "ns")
+	bad := filepath.Join(dir, "bad.json")
+	must(t, os.WriteFile(bad, []byte(`{"catalog":{"a":1,"a":2}}`), 0o644))
+	ragged := filepath.Join(dir, "ragged")
+	must(t, os.Mkdir(ragged, 0o755))
+	must(t, os.WriteFile(filepath.Join(ragged, "x.csv"), []byte("A,B\n1,2\n3\n"), 0o644))
+	acc := filepath.Join(dir, "acc.json")
 	for name, args := range map[string][]string{
-		"no command":        {},
-		"unknown command":   {"frobnicate", "-catalog", cat},
-		"missing -catalog":  {"derive"},
-		"duplicate key":     {"derive", "-catalog", cat},
-		"stray argument":    {"derive", "-catalog", cat, "extra"},
-		"missing catalogue": {"derive", "-catalog", filepath.Join(dir, "nope.json")},
+		"no command":            {},
+		"unknown command":       {"frobnicate", "-catalog", cat}, // a valid catalogue: only the command is wrong
+		"missing -catalog":      {"derive"},
+		"duplicate key":         {"derive", "-catalog", bad},
+		"stray argument":        {"derive", "-catalog", cat, "extra"},
+		"missing catalogue":     {"derive", "-catalog", filepath.Join(dir, "nope.json")},
+		"check without ns":      {"check", "-catalog", cat, "-accepted", acc},
+		"accept without ns":     {"accept", "-catalog", cat, "-accepted", acc},
+		"CSV row with too few":  {"derive", "-catalog", cat, "-namespaces", ragged},
+		"namespaces not a dir":  {"derive", "-catalog", cat, "-namespaces", cat},
+		"check without -accept": {"check", "-catalog", cat, "-namespaces", ns},
 	} {
 		if code, _, _ := call(args...); code != 2 {
 			t.Errorf("%s: exit code %d, want 2", name, code)
@@ -77,9 +97,9 @@ func TestErrorsExitTwo(t *testing.T) {
 }
 
 func TestSafeEscapesControlCharacters(t *testing.T) {
-	in := "a\x1b[31mb\u202ec\u2028d"
+	in := "a\x1b[31mb\u202ec\u2028d\ufeffe\u200bf"
 	got := safe(in)
-	for _, bad := range []string{"\x1b", "\u202e", "\u2028"} {
+	for _, bad := range []string{"\x1b", "\u202e", "\u2028", "\ufeff", "\u200b"} {
 		if strings.Contains(got, bad) {
 			t.Fatalf("safe(%q) = %q still contains %q", in, got, bad)
 		}

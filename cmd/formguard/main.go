@@ -17,7 +17,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,6 +40,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	cmd := args[0]
+	if cmd != "derive" && cmd != "check" && cmd != "accept" {
+		fmt.Fprintf(stderr, "formguard: unknown command %s\n", safe(cmd))
+		return 2
+	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	catalog := fs.String("catalog", "", "resolved catalogue JSON of the BSI state")
@@ -55,6 +58,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if *catalog == "" {
 		fmt.Fprintln(stderr, "formguard: -catalog is required")
+		return 2
+	}
+	// Without the namespace files the CSV statements would only show up as gone.
+	if cmd != "derive" && *namespaces == "" {
+		fmt.Fprintf(stderr, "formguard: %s needs -namespaces\n", cmd)
 		return 2
 	}
 
@@ -110,8 +118,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	fmt.Fprintf(stderr, "formguard: unknown command %s\n", safe(cmd))
-	return 2
+	return 2 // not reached: the command was checked above
 }
 
 func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, error) {
@@ -124,41 +131,54 @@ func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, er
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(catalogPath), err)
 	}
-	headers := map[string][]string{}
+	var ns form.Namespace
 	if nsDir != "" {
-		if headers, err = csvHeaders(nsDir); err != nil {
+		if ns, err = readNamespace(nsDir); err != nil {
 			return nil, err
 		}
 	}
-	return form.Derive(doc, headers, knownEnums)
+	return form.Derive(doc, ns, knownEnums)
 }
 
-// csvHeaders reads the header row of every *.csv file in dir.
-func csvHeaders(dir string) (map[string][]string, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.csv"))
+// readNamespace lists every entry of the namespace directory and reads each CSV
+// file completely: every row must have as many fields as the header.
+func readNamespace(dir string) (form.Namespace, error) {
+	ns := form.Namespace{Headers: map[string][]string{}, Rows: map[string]int{}}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return ns, err
 	}
-	if len(paths) == 0 {
-		return nil, fmt.Errorf("%s: no CSV files", dir)
-	}
-	sort.Strings(paths)
-	out := map[string][]string{}
-	for _, p := range paths {
-		data, err := readLimited(p, maxCSV)
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() {
+			ns.Dirs = append(ns.Dirs, name)
+			continue
+		}
+		ns.Files = append(ns.Files, name)
+		if !strings.EqualFold(filepath.Ext(name), ".csv") {
+			continue
+		}
+		data, err := readLimited(filepath.Join(dir, name), maxCSV)
 		if err != nil {
-			return nil, err
+			return ns, err
 		}
 		if !utf8.Valid(data) {
-			return nil, fmt.Errorf("%s: not valid UTF-8", filepath.Base(p))
+			return ns, fmt.Errorf("%s: not valid UTF-8", name)
 		}
-		header, err := csv.NewReader(strings.NewReader(string(data))).Read()
+		records, err := csv.NewReader(strings.NewReader(string(data))).ReadAll() // FieldsPerRecord 0: all rows as long as the header
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(p), err)
+			return ns, fmt.Errorf("%s: %w", name, err)
 		}
-		out[filepath.Base(p)] = header
+		if len(records) == 0 {
+			return ns, fmt.Errorf("%s: no header", name)
+		}
+		ns.Headers[name] = records[0]
+		ns.Rows[name] = len(records) - 1
 	}
-	return out, nil
+	if len(ns.Files) == 0 {
+		return ns, fmt.Errorf("%s: no files", dir)
+	}
+	return ns, nil
 }
 
 func readLimited(path string, limit int64) ([]byte, error) {
@@ -179,15 +199,15 @@ func readLimited(path string, limit int64) ([]byte, error) {
 
 func report(w io.Writer, r form.Report) {
 	if r.Stopped() {
-		fmt.Fprintf(w, "STOP: %d new statement(s) about the catalogue content. A person has to accept this shape.\n", len(r.Stop))
+		fmt.Fprintf(w, "STOP: %d reason(s). A person has to look at this state before it is used.\n", len(r.Stop))
 		for _, s := range r.Stop {
-			fmt.Fprintf(w, "  + %s\n", safe(s))
+			fmt.Fprintf(w, "  ! %s\n", safe(s))
 		}
 	} else {
 		fmt.Fprintln(w, "quiet: no new shape.")
 	}
 	if len(r.Info) > 0 {
-		fmt.Fprintf(w, "info: %d new statement(s) about metadata or back matter (do not stop):\n", len(r.Info))
+		fmt.Fprintf(w, "info: %d change(s) in metadata or back matter (do not stop):\n", len(r.Info))
 		for _, s := range r.Info {
 			fmt.Fprintf(w, "  + %s\n", safe(s))
 		}
@@ -233,12 +253,14 @@ func writeFile(path string, f *form.Form) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// safe makes text from the BSI data harmless to print: control and
-// bidirectional formatting characters are shown as \uXXXX.
+// safe makes text from the BSI data harmless to print: control characters,
+// format characters (bidirectional controls, zero-width characters, the byte
+// order mark) and line or paragraph separators are shown as \uXXXX, so that two
+// different statements cannot look the same.
 func safe(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
 			fmt.Fprintf(&b, `\u%04x`, r)
 			continue
 		}
