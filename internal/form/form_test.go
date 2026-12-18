@@ -130,6 +130,8 @@ func TestChangesThatMustStop(t *testing.T) {
 		{"metadata link to a resource that does not exist", strings.Replace(newForm, `"uuid":"77777777-7777-7777-7777-777777777777"`, `"uuid":"88888888-8888-8888-8888-888888888888"`, 1), testNS},
 		{"duplicate id", strings.Replace(newForm, `"id":"_44444444-4444-4444-4444-444444444444"`, `"id":"_22222222-2222-2222-2222-222222222222"`, 1), testNS},
 		// syntax inside texts (S2)
+		// only the combining mark differs: shapes and other marks stay the same
+		{"decomposed umlaut (not NFC)", strings.Replace(newForm, `"prose":"Text.","props":[{"name":"modal_verb","value":"KANN"}]`, "\"prose\":\"Text Bu\u0308ro.\",\"props\":[{\"name\":\"modal_verb\",\"value\":\"KANN\"}]", 1), testNS},
 		{"placeholder syntax changed", strings.Replace(newForm, `{{ insert: param, _33333333-3333-3333-3333-333333333333 }}`, `[[param:_33333333-3333-3333-3333-333333333333]]`, 1), testNS},
 		// missing content (S3)
 		{"modal verb gone everywhere", strings.NewReplacer(`,
