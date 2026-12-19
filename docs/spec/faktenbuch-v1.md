@@ -32,12 +32,14 @@ checks itself.
 
 The catalogue is an error if it is not valid UTF-8, contains an unpaired surrogate escape, a duplicate object key,
 data after the top-level value, more than 256 nested objects and arrays (the top-level object counts as 1), or more
-than 64 MiB. Inputs MUST be regular files; a symbolic link or any other kind of file is an error.
+than 64 MiB. A byte order mark before the top-level value is an error. Inputs MUST be regular files; a symbolic link
+or any other kind of file is an error (only the file itself is checked, not the directories on its path).
 
 ### 1.2 Reading CSV
 
 CSV files are RFC 4180 with `,` as delimiter and `"` as quote, UTF-8 without byte order mark, at most 16 MiB, first
-row is the header. A row ends with LF or
+row is the header. A field may hold any character except the delimiter, the quote and line ends outside quotes (the
+ASCII restriction of RFC 4180 does not apply). A row ends with LF or
 CRLF (the BSI files use LF). An empty line is a row with one empty field and therefore fails the field count. Columns MUST be found
 by their header name, never by position (the column `Beispiel` was inserted in the middle of
 `target_object_categories.csv` on 2026-10-01). Every row MUST have as many fields as the header. A missing column
@@ -47,7 +49,8 @@ named below, a duplicate header name, or a file that is not valid UTF-8 is an er
 
 The catalogue is a tree: `catalog.groups[]` are **practices**; `groups[]` of a practice are **groups**; `controls[]`
 of a practice or group are **requirements**; `controls[]` of a requirement are **sub-requirements** (to any depth).
-Any other placement of `groups` or `controls` is an error.
+Any other placement of `groups` or `controls` is an error. A catalogue with no practice is an error: an empty fact
+book would look like a valid state.
 
 Every practice, group and requirement has one of two forms, decided **per element** by its `id`:
 
@@ -68,7 +71,8 @@ Errors: an element without `id`; an element without `alt-identifier`; form `uuid
 elements with the same `id`; two entries of the same kind with the same key (section 3); a prop name that occurs more
 than once on one element, part or parameter, or a part name that occurs more than once on one element (measured:
 never in any state up to `6d4a2b8`); a parameter without `id` or without `label`; two parameters of one element with
-the same `id`. A `groups` or `controls` key in any other place is an error even if its list is empty.
+the same `id`; a parameter `label` that contains `{{`; a prop whose `value` is not a string, whether this text reads
+the prop or not. A `groups` or `controls` key in any other place is an error even if its list is empty.
 
 Source: `documentation/datamodel/OSCAL-Felder-BSI.md`, rows `id`, `label`, `alt-identifier`. The old form is the
 "Bestand" the same document mentions. Measured: every element of every state up to `6d4a2b8` has one of the two
@@ -164,7 +168,8 @@ Requirements and sub-requirements alike.
 The part `statement` MUST occur exactly once. A part `statement` without `prose` and without `item` parts gives no
 `texte.anforderung`, and `ersatz` is computed from the empty text. A part `item` without `prose` is an error.
 
-A link `href` is `#` followed by the `id` of an element (any form) and is written as that element's UUID. An `href`
+Links are read on requirements only; links of practices and groups are not read. A link `href` is `#` followed by
+the `id` of an element (any form) and is written as that element's UUID. An `href`
 that names no element, or a link with a `rel` other than `required` and `related`, is an error.
 
 **`texte`** has one key per text field that is present, each a name:
@@ -199,11 +204,15 @@ One entry per row of `target_object_categories.csv`; two rows with the same `UUI
 
 The props `target_object_categories`, `threats`, `tags` and `documentation` hold a list in one value. It is split at
 every `,`, and each item is trimmed of white space (section 4.3). An empty item is an error. Two items with the same
-`norm` are an error. A cell of a column used for such a lookup that contains a comma is an error, because splitting
-could never match it (measured: no such cell in any state).
+`norm` are an error. A cell of a column used for the lookup of such a list (not `Infinitiv`) that contains a comma is
+an error, because splitting could never match it (measured: no such cell in any state).
 
 An item is **looked up** by comparing `norm(item)` with `norm(cell)` of the named column; more than one matching row is
-an error. An item that matches no row is left out and recorded as the contradiction
+an error. An empty `action_word` is looked up as the empty string, matches no row and becomes a contradiction.
+
+Every row of a namespace file is checked, whether a lookup hits it or not. In each column this text looks up in, no two
+cells may have the same `norm`. Each column this text reads as a UUID MUST hold UUIDs (section 1.3), and in the columns
+`UUID` and `uuid` no UUID may occur twice (`ChildOfUUID` repeats by nature). Measured: no state breaks these rules. An item that matches no row is left out and recorded as the contradiction
 `unbekannt:<field>:<sha256(norm(item))>`, where `<field>` is the field name of section 3.3. The same holds for
 `handlungswort`. The written list is sorted by bytes and written even if every item was left out.
 
@@ -265,7 +274,7 @@ Each code is ASCII. `<field>` is a field name of section 3.3 or a key of `texte`
 | `praktik-nicht-in-csv` | `praktik` | no row of `practices.csv` has this `kennung` |
 | `sort-id-ungleich-nummerierung` | `praktik` | `sort_id` and `nummerierung` are both present and `sort_id` is not the decimal string of `nummerierung` |
 | `sort-id-doppelt` | `praktik` | another practice has the same `sort_id` |
-| `praktik-prop-ungleich-baum` | `anforderung` | `praktik_prop` is present and differs from `titel` of the practice the requirement is below |
+| `praktik-prop-ungleich-baum` | `anforderung` | `praktik_prop` is present and differs from `titel` of the practice the requirement is below (both are names, so they are compared after `norm`) |
 | `platzhalter-ohne-parameter:<field>` | `anforderung` | a label placeholder in text `<field>` names no parameter |
 | `unbekannt:<field>:<hash>` | `anforderung` | section 4.1 |
 
