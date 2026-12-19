@@ -140,38 +140,97 @@ func csvRecords(s string) ([][]string, error) {
 	return records, nil
 }
 
-// lookupIndex maps norm(cell) of one column to the rows with that value.
-type lookupIndex map[string][]int
+// lookupIndex maps norm(cell) of one column to the row with that value.
+type lookupIndex map[string]int
 
-// lookup finds the rows whose norm(cell) in column equals n (section 4.1).
-// It returns the matching row, or -1 if none. More than one match is an error.
-// For a list lookup, a cell of the column that contains a comma is an error,
-// as splitting could never match it (section 4.1).
-func (t *table) lookup(column, n string, list bool) (int, error) {
+// buildIndex reads every cell of a lookup column (section 4.1): each cell is
+// passed through norm, and two cells with the same norm are an error, whether
+// a lookup hits them or not. For a list lookup (list true; not Infinitiv), a
+// cell that contains a comma is an error, as splitting could never match it.
+func (t *table) buildIndex(column string, list bool) error {
+	idx := lookupIndex{}
+	for r := range t.rows {
+		cell := t.cell(r, column)
+		if list && strings.Contains(cell, ",") {
+			return fmt.Errorf("%s, row %d, column %s: the cell %+q contains a comma", t.file, r+2, column, clip(cell))
+		}
+		// Cells of a namespace file belong to no element with parameters.
+		c, err := norm(cell, nil)
+		if err != nil {
+			return fmt.Errorf("%s, row %d, column %s: %w", t.file, r+2, column, err)
+		}
+		if first, dup := idx[c]; dup {
+			return fmt.Errorf("%s, column %s: rows %d and %d have the same norm %+q", t.file, column, first+2, r+2, clip(c))
+		}
+		idx[c] = r
+	}
+	t.indexes[column] = idx
+	return nil
+}
+
+// lookup finds the row whose norm(cell) in column equals n (section 4.1), or
+// -1 if none. The index must have been built by buildIndex.
+func (t *table) lookup(column, n string) (int, error) {
 	idx, ok := t.indexes[column]
 	if !ok {
-		built := lookupIndex{}
-		for r := range t.rows {
-			cell := t.cell(r, column)
-			if list && strings.Contains(cell, ",") {
-				return 0, fmt.Errorf("%s, row %d, column %s: the cell %+q contains a comma", t.file, r+2, column, clip(cell))
-			}
-			// Cells of a namespace file belong to no element with parameters.
-			c, err := norm(cell, nil)
-			if err != nil {
-				return 0, fmt.Errorf("%s, row %d, column %s: %w", t.file, r+2, column, err)
-			}
-			built[c] = append(built[c], r)
-		}
-		idx = built
-		t.indexes[column] = idx
+		return 0, fmt.Errorf("internal: %s has no index for column %s", t.file, column)
 	}
-	rows := idx[n]
-	switch len(rows) {
-	case 0:
+	row, ok := idx[n]
+	if !ok {
 		return -1, nil
-	case 1:
-		return rows[0], nil
 	}
-	return 0, fmt.Errorf("%s: %d rows match in column %s", t.file, len(rows), column)
+	return row, nil
+}
+
+// uuidColumns are the CSV columns section 3 reads as UUIDs. unique: no UUID
+// may occur twice in the column (section 4.1); emptyOK: an empty cell means
+// no value (ChildOfUUID only). The column UUID of practices.csv is not read.
+var uuidColumns = []struct {
+	file, column    string
+	unique, emptyOK bool
+}{
+	{"target_object_categories.csv", "UUID", true, false},
+	{"target_object_categories.csv", "ChildOfUUID", false, true},
+	{"basethreats.csv", "uuid", true, false},
+	{"action_words.csv", "UUID", true, false},
+}
+
+// checkNamespaces checks every row of every namespace file, whether a lookup
+// hits it or not (section 4.1): the lookup columns, the UUID columns, Kürzel
+// and Nummerierung of practices.csv. It returns the row of every Kürzel.
+func checkNamespaces(tables map[string]*table) (map[string]int, error) {
+	for _, l := range lists {
+		if err := tables[l.file].buildIndex(l.column, true); err != nil {
+			return nil, err
+		}
+	}
+	if err := tables["action_words.csv"].buildIndex("Infinitiv", false); err != nil {
+		return nil, err
+	}
+	for _, c := range uuidColumns {
+		t := tables[c.file]
+		seen := map[string]bool{}
+		for r := range t.rows {
+			if c.emptyOK && t.cell(r, c.column) == "" {
+				continue
+			}
+			u, err := readUUID(t, r, c.column)
+			if err != nil {
+				return nil, err
+			}
+			if c.unique && seen[u] {
+				return nil, fmt.Errorf("%s: two rows with the %s %+q", t.file, c.column, clip(u))
+			}
+			seen[u] = true
+		}
+	}
+	t := tables["practices.csv"]
+	for r := range t.rows {
+		// Section 3.1: Nummerierung, where not empty, is decimal digits
+		// without leading zeros; section 4.1 applies this to every row.
+		if num := t.cell(r, "Nummerierung"); num != "" && !digitsNoLeadingZero(num) {
+			return nil, fmt.Errorf("practices.csv, row %d: Nummerierung %+q is not decimal digits without leading zeros", r+2, clip(num))
+		}
+	}
+	return kuerzelIndex(t)
 }

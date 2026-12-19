@@ -67,6 +67,10 @@ func (r *reader) walk(root object) error {
 	if err != nil {
 		return err
 	}
+	if len(practices) == 0 {
+		// Section 1.3: an empty fact book would look like a valid state.
+		return fmt.Errorf("catalogue: no practice")
+	}
 	for i, p := range practices {
 		pe, err := r.add("praktik", p, fmt.Sprintf("catalog.groups[%d]", i), nil, nil, nil)
 		if err != nil {
@@ -141,6 +145,9 @@ func (r *reader) add(art string, o object, where string, practice, group, parent
 	if err := checkParts(o, e.where); err != nil {
 		return nil, err
 	}
+	if err := checkParams(o, e.where); err != nil {
+		return nil, err
+	}
 	uuid, ok, err := e.props.value("alt-identifier")
 	if err != nil {
 		return nil, err
@@ -195,6 +202,46 @@ func checkParts(o object, where string) error {
 		}
 	}
 	return checkPartProps(parts, where)
+}
+
+// checkParams applies section 1.3 to the parameters of any element, whether
+// this text reads them or not: each has an id and a label, no two have the
+// same id, a label does not contain "{{", and their props are well formed (no
+// name twice, every value a string).
+func checkParams(o object, where string) error {
+	list, _, err := getObjects(o, "params", where)
+	if err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	for i, p := range list {
+		at := fmt.Sprintf("%s, params[%d]", where, i)
+		id, ok, err := getString(p, "id", at)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%s: parameter without id", at)
+		}
+		if ids[id] {
+			return fmt.Errorf("%s: two parameters with the id %+q", at, clip(id))
+		}
+		ids[id] = true
+		label, ok, err := getString(p, "label", at)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%s: parameter without label", at)
+		}
+		if strings.Contains(label, "{{") {
+			return fmt.Errorf("%s: the label %+q contains \"{{\"", at, clip(label))
+		}
+		if _, err := readProps(p, at); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func checkPartProps(parts []object, where string) error {

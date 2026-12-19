@@ -40,6 +40,16 @@ func TestUUIDFormIsChecked(t *testing.T) {
 		{"action word UUID when read", func(c map[string]any, ns map[string]string) {
 			ns["action_words.csv"] = "Infinitiv,UUID\npr\u00fcfen,\n"
 		}, "column UUID"},
+		// Section 4.1: every row is checked, whether a lookup hits it or not.
+		{"threat uuid in a row no lookup hits", func(c map[string]any, ns map[string]string) {
+			ns["basethreats.csv"] += "G 0.2,Wasser,nicht-gelesen\n"
+		}, "column uuid"},
+		{"action word UUID in a row no lookup hits", func(c map[string]any, ns map[string]string) {
+			ns["action_words.csv"] += "lesen,9\n"
+		}, "column UUID"},
+		{"ChildOfUUID in a row no lookup hits", func(c map[string]any, ns map[string]string) {
+			ns["target_object_categories.csv"] += "Drucker,x,,,X," + uZ2[:35] + "3\n"
+		}, "column ChildOfUUID"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,10 +58,28 @@ func TestUUIDFormIsChecked(t *testing.T) {
 			buildErr(t, c, ns, tc.want)
 		})
 	}
-	// Counter-checks: the fixture has an empty ChildOfUUID (no parent) and a
-	// threat row that is never read may hold anything.
+	// Counter-checks: the fixture has an empty ChildOfUUID (no parent); the
+	// column UUID of practices.csv is not read and may hold anything.
 	ns := namespaces()
-	ns["basethreats.csv"] += "G 0.2,Wasser,nicht-gelesen\n"
+	ns["practices.csv"] = "K\u00fcrzel,Schwerpunkt,Nummerierung,UUID\nPA,Methodik,1,nicht-gelesen\nPX,,,nicht-gelesen\n"
+	build(t, fixture(), ns)
+}
+
+func TestNamespaceUUIDsUnique(t *testing.T) {
+	for _, tc := range []struct{ file, add, want string }{
+		{"basethreats.csv", "G 0.2,Wasser," + uT1 + "\n", "two rows with the uuid"},
+		{"action_words.csv", "lesen," + uAct1 + "\n", "two rows with the UUID"},
+		{"target_object_categories.csv", "Drucker,x,,,," + uZ1 + "\n", "two rows with the UUID"},
+	} {
+		ns := namespaces()
+		ns[tc.file] += tc.add
+		buildErr(t, fixture(), ns, tc.want)
+	}
+	// Counter-check: ChildOfUUID repeats by nature.
+	ns := namespaces()
+	ns["target_object_categories.csv"] += "Drucker,x,,,," + uZ2[:35] + "3\n"
+	ns["target_object_categories.csv"] += "Scanner,x,,," + uZ2 + "," + uZ2[:35] + "4\n"
+	ns["target_object_categories.csv"] += "Kamera,x,,," + uZ2 + "," + uZ2[:35] + "5\n"
 	build(t, fixture(), ns)
 }
 
@@ -79,14 +107,15 @@ func TestCSVSizeAndBOM(t *testing.T) {
 	ns["tags.csv"] = "\ufeff" + ns["tags.csv"]
 	buildErr(t, fixture(), ns, "byte order mark")
 
+	// One long cell, so that no two lookup cells share a norm. Exactly at
+	// the limit is read, one byte more is an error.
 	ns = namespaces()
-	big := ns["tags.csv"] + strings.Repeat("x,y\n", MaxCSVBytes/4)
-	ns["tags.csv"] = big
+	pad := MaxCSVBytes - len(ns["tags.csv"]) - len("Tag C,\n")
+	ns["tags.csv"] += "Tag C," + strings.Repeat("y", pad+1) + "\n"
 	buildErr(t, fixture(), ns, "larger than")
-	// Counter-check: just below the limit is read.
-	ns["tags.csv"] = big[:MaxCSVBytes-MaxCSVBytes%4+len(namespaces()["tags.csv"])%4]
-	for len(ns["tags.csv"]) > MaxCSVBytes || !strings.HasSuffix(ns["tags.csv"], "\n") {
-		ns["tags.csv"] = ns["tags.csv"][:strings.LastIndex(ns["tags.csv"][:len(ns["tags.csv"])-1], "\n")+1]
+	ns["tags.csv"] = namespaces()["tags.csv"] + "Tag C," + strings.Repeat("y", pad) + "\n"
+	if len(ns["tags.csv"]) != MaxCSVBytes {
+		t.Fatalf("test file has %d bytes", len(ns["tags.csv"]))
 	}
 	build(t, fixture(), ns)
 }
@@ -135,6 +164,16 @@ func TestReadFilesRegularOnly(t *testing.T) {
 
 	if _, err := ReadFiles(dir, ns); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Errorf("directory: %v", err)
+	}
+
+	// Section 1.1: only the file itself is checked, not the directories on
+	// its path.
+	linkDir := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(dir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadFiles(filepath.Join(linkDir, "catalog.json"), filepath.Join(linkDir, "ns")); err != nil {
+		t.Errorf("regular files below a linked directory: %v", err)
 	}
 
 	tags := filepath.Join(ns, "tags.csv")

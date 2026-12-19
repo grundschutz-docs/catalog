@@ -96,12 +96,35 @@ func TestNamespaceErrors(t *testing.T) {
 	buildErr(t, fixture(), ns, "tags.csv is missing")
 }
 
-func TestLookupAmbiguous(t *testing.T) {
+func TestLookupColumnNormUnique(t *testing.T) {
+	// Section 4.1: no two cells of a lookup column with the same norm,
+	// whether a lookup hits them or not.
+	for _, tc := range []struct{ file, content string }{
+		{"tags.csv", "Tag,Bedeutung\nTag A,a\nTag  A,b\nTag B,b\n"},
+		{"tags.csv", "Tag,Bedeutung\nTag C,a\nTag\u00a0C,b\nTag A,a\nTag B,b\n"},
+		{"basethreats.csv", "ID,uuid\nG 0.1," + uT1 + "\nG 0.9," + uZ1 + "\n G 0.9 ," + uZ2 + "\n"},
+		{"documentation_guidelines.csv", "Begriff\nKonzept\nLog\nLog\n"},
+		{"target_object_categories.csv", namespaces()["target_object_categories.csv"] + "Drucker,,,,," + uP1 + "\nDrucker ,,,,," + uP2 + "\n"},
+		{"action_words.csv", namespaces()["action_words.csv"] + "lesen," + uP1 + "\nlesen," + uP2 + "\n"},
+	} {
+		ns := namespaces()
+		ns[tc.file] = tc.content
+		buildErr(t, fixture(), ns, "have the same norm")
+	}
+	// Counter-check: equal cells in a column that is not looked up.
 	ns := namespaces()
-	// "Tag  A" and "Tag A" have the same norm: two matching rows.
-	ns["tags.csv"] = "Tag,Bedeutung\nTag A,a\nTag  A,b\nTag B,b\n"
-	buildErr(t, fixture(), ns, "2 rows match")
-	// Two rows with the same norm are no error while no item matches them.
-	ns["tags.csv"] = "Tag,Bedeutung\nTag C,a\nTag  C,b\nTag A,a\nTag B,b\n"
+	ns["tags.csv"] = "Tag,Bedeutung\nTag A,a\nTag B,a\nTag C,a\n"
+	build(t, fixture(), ns)
+}
+
+func TestNummerierungEveryRow(t *testing.T) {
+	// Section 4.1: the Nummerierung rule applies to rows no practice hits.
+	for _, n := range []string{"01", "1a", " 2"} {
+		ns := namespaces()
+		ns["practices.csv"] += "PZ,Praktik Z,Technisch," + n + "\n"
+		buildErr(t, fixture(), ns, "Nummerierung")
+	}
+	ns := namespaces()
+	ns["practices.csv"] += "PZ,Praktik Z,Technisch,\nPY,Praktik Y,Technisch,0\n"
 	build(t, fixture(), ns)
 }

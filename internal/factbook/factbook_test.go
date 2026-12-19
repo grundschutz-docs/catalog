@@ -2,6 +2,7 @@ package factbook
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -643,5 +644,107 @@ func TestUnicodeVersion(t *testing.T) {
 	}
 	if unicode.Version != UnicodeVersion {
 		t.Fatalf("built with Unicode %s", unicode.Version)
+	}
+}
+
+func TestNoPracticeIsAnError(t *testing.T) {
+	c := fixture()
+	catalogOf(c)["groups"] = []any{}
+	buildErr(t, c, namespaces(), "no practice")
+	c = fixture()
+	delete(catalogOf(c), "groups")
+	buildErr(t, c, namespaces(), "no practice")
+}
+
+func TestPropValueMustBeString(t *testing.T) {
+	// Section 1.3: every prop value is a string, whether this text reads the
+	// prop or not.
+	notString := func(name string) map[string]any { return map[string]any{"name": name, "value": json.Number("1")} }
+	cases := map[string]func(c map[string]any){
+		"unread prop on a requirement": func(c map[string]any) {
+			req2(c)["props"] = append(req2(c)["props"].([]any), notString("unbekannt"))
+		},
+		"read prop on a requirement": func(c map[string]any) {
+			req2(c)["props"] = append(req2(c)["props"].([]any), notString("sec_level"))
+		},
+		"unread prop on a practice": func(c map[string]any) {
+			practiceB(c)["props"] = append(practiceB(c)["props"].([]any), map[string]any{"name": "x", "value": []any{}})
+		},
+		"unread prop on a nested part": func(c map[string]any) {
+			req2(c)["parts"] = append(req2(c)["parts"].([]any), map[string]any{"name": "x", "parts": []any{
+				map[string]any{"name": "y", "props": []any{notString("z")}}}})
+		},
+		"unread prop on a parameter": func(c map[string]any) {
+			req1(c)["params"].([]any)[1].(map[string]any)["props"] = []any{notString("z")}
+		},
+		"prop on a parameter of a practice": func(c map[string]any) {
+			practiceB(c)["params"] = []any{map[string]any{"id": "pb-prm1", "label": "x", "props": []any{notString("z")}}}
+		},
+	}
+	for name, mut := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := fixture()
+			mut(c)
+			buildErr(t, c, namespaces(), "is not a string")
+		})
+	}
+}
+
+func TestParameterLabelWithBraces(t *testing.T) {
+	// Section 1.3: a parameter label that contains "{{" is an error.
+	for _, label := range []string{"{{x}}", "a {{ insert: param, pa.1.1-prm2 }}", "{{"} {
+		c := fixture()
+		req1(c)["params"].([]any)[1].(map[string]any)["label"] = label
+		buildErr(t, c, namespaces(), "contains \"{{\"")
+	}
+	// Also on an element whose parameters this text does not read.
+	c := fixture()
+	practiceB(c)["params"] = []any{map[string]any{"id": "pb-prm1", "label": "{{x}}"}}
+	buildErr(t, c, namespaces(), "contains \"{{\"")
+	// Counter-check: single braces are no placeholder.
+	c = fixture()
+	req1(c)["params"].([]any)[1].(map[string]any)["label"] = "den {Beteiligten}"
+	statementOf(req1(c))["props"] = []any{p("modal_verb", "MUSS")}
+	build(t, c, namespaces())
+}
+
+func TestLinksOfPracticesAndGroupsAreNotRead(t *testing.T) {
+	c := fixture()
+	practiceB(c)["links"] = []any{map[string]any{"href": "#nirgends", "rel": "reference"}}
+	group1(c)["links"] = []any{map[string]any{"href": "https://example.org", "rel": "other"}}
+	build(t, c, namespaces())
+}
+
+func TestEmptyActionWordIsAContradiction(t *testing.T) {
+	// Section 4.1: an empty action_word matches no row, even a row whose
+	// Infinitiv is empty, and becomes a contradiction.
+	ns := namespaces()
+	ns["action_words.csv"] += "," + uP1 + "\n"
+	for _, v := range []string{"", "  "} {
+		c := fixture()
+		setProp(statementOf(req1(c)), "action_word", v)
+		e := entry(t, build(t, c, ns), "anforderung", uR1)
+		if _, ok := e["handlungswort"]; ok {
+			t.Errorf("%q: handlungswort %v", v, e["handlungswort"])
+		}
+		want := strs("unbekannt:handlungswort:" + h(""))
+		if !reflect.DeepEqual(e["widersprueche"], want) {
+			t.Errorf("%q: widersprueche %v, want %v", v, e["widersprueche"], want)
+		}
+	}
+}
+
+func TestByteOrderMarkBeforeJSON(t *testing.T) {
+	// Section 1.1: a byte order mark before the top-level value is an error.
+	// encoding/json rejects U+FEFF as it is no JSON white space.
+	ns := nsBytes(namespaces())
+	good := encode(t, fixture())
+	if _, err := Build(good, ns); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"\ufeff", " \ufeff", "\ufeff "} {
+		if _, err := Build(append([]byte(prefix), good...), ns); err == nil {
+			t.Errorf("byte order mark %+q accepted", prefix)
+		}
 	}
 }
