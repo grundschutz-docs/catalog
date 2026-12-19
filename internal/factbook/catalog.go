@@ -8,6 +8,21 @@ import (
 	"strings"
 )
 
+// uuidForm is a UUID as section 1.3 defines it: 36 characters, lowercase.
+var uuidForm = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func isUUID(s string) bool { return uuidForm.MatchString(s) }
+
+// readUUID returns a cell that section 3 reads as a UUID; it must have the
+// form of section 1.3.
+func readUUID(t *table, row int, column string) (string, error) {
+	v := t.cell(row, column)
+	if !isUUID(v) {
+		return "", fmt.Errorf("%s, row %d, column %s: %+q is not a UUID in lowercase form", t.file, row+2, column, clip(v))
+	}
+	return v, nil
+}
+
 // uuidID is the uuid form of an id (section 1.3); the whole id must match.
 var uuidID = regexp.MustCompile(`^_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -31,6 +46,7 @@ type reader struct {
 	byID     map[string]*element
 	elements []*element // in document order
 	tree     map[uintptr]bool
+	kuerzel  map[string]int // row of practices.csv by Kürzel
 }
 
 // walk reads the tree of section 1.3 and collects every element.
@@ -115,9 +131,9 @@ func (r *reader) add(art string, o object, where string, practice, group, parent
 		return nil, fmt.Errorf("%s: element without id", where)
 	}
 	e.id = id
-	e.where = fmt.Sprintf("%s (id %s)", where, id)
+	e.where = fmt.Sprintf("%s (id %+q)", where, clip(id))
 	if _, dup := r.byID[id]; dup {
-		return nil, fmt.Errorf("%s: two elements with the id %q", e.where, id)
+		return nil, fmt.Errorf("%s: two elements with the id %+q", e.where, clip(id))
 	}
 	if e.props, err = readProps(o, e.where); err != nil {
 		return nil, err
@@ -131,6 +147,9 @@ func (r *reader) add(art string, o object, where string, practice, group, parent
 	}
 	if !ok {
 		return nil, fmt.Errorf("%s: element without the prop alt-identifier", e.where)
+	}
+	if !isUUID(uuid) {
+		return nil, fmt.Errorf("%s: alt-identifier %+q is not a UUID in lowercase form", e.where, clip(uuid))
 	}
 	e.uuid = uuid
 	if uuidID.MatchString(id) {
@@ -170,7 +189,7 @@ func checkParts(o object, where string) error {
 		}
 		if ok {
 			if seen[n] {
-				return fmt.Errorf("%s: the part name %q occurs more than once on the element", where, n)
+				return fmt.Errorf("%s: the part name %+q occurs more than once on the element", where, clip(n))
 			}
 			seen[n] = true
 		}
@@ -204,7 +223,7 @@ func (r *reader) checkPlacement(v any, path string) error {
 		if !r.treeObject(t) {
 			for _, k := range []string{"groups", "controls"} {
 				if _, ok := t[k]; ok {
-					return fmt.Errorf("%s: a %q key is not allowed here", path, k)
+					return fmt.Errorf("%s: a %+q key is not allowed here", path, k)
 				}
 			}
 		}
@@ -214,7 +233,7 @@ func (r *reader) checkPlacement(v any, path string) error {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if err := r.checkPlacement(t[k], path+"."+k); err != nil {
+			if err := r.checkPlacement(t[k], fmt.Sprintf("%s[%+q]", path, clip(k))); err != nil {
 				return err
 			}
 		}
@@ -369,14 +388,8 @@ func (r *reader) praktik(e *element) (map[string]any, error) {
 
 	// Section 3.1: Kürzel is compared byte for byte with kennung.
 	t2 := r.tables["practices.csv"]
-	row := -1
-	for i := range t2.rows {
-		if t2.cell(i, "Kürzel") == e.kennung {
-			row = i
-			break
-		}
-	}
-	if row < 0 {
+	row, ok := r.kuerzel[e.kennung]
+	if !ok {
 		addCode(entry, "praktik-nicht-in-csv")
 		return entry, nil
 	}
@@ -384,17 +397,13 @@ func (r *reader) praktik(e *element) (map[string]any, error) {
 	if s := t2.cell(row, "Schwerpunkt"); s != "" {
 		entry["schwerpunkt"] = s
 	}
-	// SPEC-QUESTION: nummerierung is "optional: as schwerpunkt". Read here as
-	// the same rule applied to its own cell: an empty Nummerierung cell gives
-	// no field (and no error), independent of the Schwerpunkt cell. The other
-	// reading ties it to the Schwerpunkt cell (row "PA,,1" would then give no
-	// nummerierung, row "PA,M," an error).
+	// Section 3.1: nummerierung is absent if its own cell is empty.
 	num := t2.cell(row, "Nummerierung")
 	if num == "" {
 		return entry, nil
 	}
 	if !digitsNoLeadingZero(num) {
-		return nil, fmt.Errorf("practices.csv: Nummerierung %q of %s is not decimal digits without leading zeros", num, e.kennung)
+		return nil, fmt.Errorf("practices.csv: Nummerierung %+q of %+q is not decimal digits without leading zeros", clip(num), clip(e.kennung))
 	}
 	entry["nummerierung"] = Number(num)
 	if hasSortID && sortID != num {
@@ -422,17 +431,18 @@ func namedParts(o object, where, partName string) ([]object, error) {
 	return out, nil
 }
 
-// uniqueKuerzel: two rows of practices.csv with the same Kürzel are an error.
-func uniqueKuerzel(t *table) error {
-	seen := map[string]bool{}
+// kuerzelIndex: two rows of practices.csv with the same Kürzel are an error.
+// It returns the row of every Kürzel.
+func kuerzelIndex(t *table) (map[string]int, error) {
+	rows := map[string]int{}
 	for i := range t.rows {
 		k := t.cell(i, "Kürzel")
-		if seen[k] {
-			return fmt.Errorf("practices.csv: two rows with the Kürzel %q", k)
+		if _, dup := rows[k]; dup {
+			return nil, fmt.Errorf("practices.csv: two rows with the Kürzel %+q", clip(k))
 		}
-		seen[k] = true
+		rows[k] = i
 	}
-	return nil
+	return rows, nil
 }
 
 // digitsNoLeadingZero: decimal digits without leading zeros. "0" itself has
@@ -486,9 +496,12 @@ func (r *reader) zielobjekte() ([]map[string]any, error) {
 	var out []map[string]any
 	seen := map[string]bool{}
 	for i := range t.rows {
-		u := t.cell(i, "UUID")
+		u, err := readUUID(t, i, "UUID")
+		if err != nil {
+			return nil, err
+		}
 		if seen[u] {
-			return nil, fmt.Errorf("target_object_categories.csv: two rows with the UUID %q", u)
+			return nil, fmt.Errorf("target_object_categories.csv: two rows with the UUID %+q", clip(u))
 		}
 		seen[u] = true
 		n, err := name(t.cell(i, "Zielobjekt"), nil)
@@ -496,6 +509,12 @@ func (r *reader) zielobjekte() ([]map[string]any, error) {
 			return nil, fmt.Errorf("target_object_categories.csv, row %d, Zielobjekt: %w", i+2, err)
 		}
 		entry := map[string]any{"art": "zielobjekt", "uuid": u, "name": n, "widersprueche": []string{}}
+		// An empty ChildOfUUID means no parent; any other value is a UUID.
+		if v := t.cell(i, "ChildOfUUID"); v != "" {
+			if _, err := readUUID(t, i, "ChildOfUUID"); err != nil {
+				return nil, err
+			}
+		}
 		for col, field := range map[string]string{"ChildOfUUID": "eltern", "Typ": "typ", "Kategorie": "kategorie"} {
 			if v := t.cell(i, col); v != "" {
 				entry[field] = v
@@ -515,14 +534,14 @@ func splitList(value string, ids paramIDs, where string) ([]string, []string, er
 	for _, it := range strings.Split(value, ",") {
 		it = trimSpace(it)
 		if it == "" {
-			return nil, nil, fmt.Errorf("%s: empty item in the list %q", where, value)
+			return nil, nil, fmt.Errorf("%s: empty item in the list %+q", where, clip(value))
 		}
 		n, err := norm(it, ids)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", where, err)
 		}
 		if seen[n] {
-			return nil, nil, fmt.Errorf("%s: the item %q occurs twice in the list %q", where, it, value)
+			return nil, nil, fmt.Errorf("%s: the item %+q occurs twice in the list %+q", where, clip(it), clip(value))
 		}
 		seen[n] = true
 		items = append(items, it)

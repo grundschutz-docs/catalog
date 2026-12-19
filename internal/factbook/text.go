@@ -65,8 +65,9 @@ type placeholder struct {
 	value      string
 }
 
-// paramIDs tells which parameter ids an insert placeholder may name. A nil
-// value means the text belongs to no element with parameters.
+// paramIDs maps the parameter ids an insert placeholder may name to their
+// positions. A nil value means the text belongs to no element with
+// parameters.
 type paramIDs map[string]int
 
 // scanPlaceholders scans text from left to right (section 4.2). At every "{{"
@@ -83,9 +84,9 @@ func scanPlaceholders(text string, ids paramIDs) ([]placeholder, error) {
 		at := i + j
 		if p, ok := matchInsert(text, at); ok {
 			// Parameter ids are unique (section 1.3, checked when the
-			// parameters are read), so the count is 0 or 1.
-			if ids[p.value] == 0 {
-				return nil, fmt.Errorf("insert placeholder %q names no parameter of the element", text[p.start:p.end])
+			// parameters are read).
+			if _, ok := ids[p.value]; !ok {
+				return nil, fmt.Errorf("insert placeholder %+q names no parameter of the element", clip(text[p.start:p.end]))
 			}
 			out = append(out, p)
 			i = p.end
@@ -96,17 +97,30 @@ func scanPlaceholders(text string, ids paramIDs) ([]placeholder, error) {
 			i = p.end
 			continue
 		}
-		return nil, fmt.Errorf("%q at byte %d starts no placeholder", excerpt(text, at), at)
+		return nil, fmt.Errorf("%+q at byte %d starts no placeholder", excerpt(text, at), at)
 	}
 	return out, nil
 }
 
 func excerpt(s string, at int) string {
-	end := at + 40
-	if end > len(s) {
-		end = len(s)
+	return clip(s[at:])
+}
+
+// maxQuoted is the number of code points of input text a message shows.
+const maxQuoted = 80
+
+// clip shortens input text for an error message. Messages quote input with
+// %+q, which escapes control characters and everything outside ASCII, so no
+// escape sequence from the data reaches a terminal or a CI log.
+func clip(s string) string {
+	n := 0
+	for i := range s {
+		if n == maxQuoted {
+			return s[:i] + "..."
+		}
+		n++
 	}
-	return s[at:end]
+	return s
 }
 
 // skipSpace returns the position after a run of white space starting at i.
@@ -185,7 +199,7 @@ func decodeRune(s string, i int) (rune, int) {
 func checkMarks(text string) error {
 	for _, r := range text {
 		if unicode.Is(unicode.Mn, r) {
-			return fmt.Errorf("text contains the non-spacing mark U+%04X: %q", r, text)
+			return fmt.Errorf("text contains the non-spacing mark U+%04X: %+q", r, clip(text))
 		}
 	}
 	return nil

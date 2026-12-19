@@ -42,7 +42,7 @@ func getString(o object, key, where string) (string, bool, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", false, fmt.Errorf("%s: %q is not a string", where, key)
+		return "", false, fmt.Errorf("%s: %+q is not a string", where, clip(key))
 	}
 	return s, true, nil
 }
@@ -56,7 +56,7 @@ func getObjects(o object, key, where string) ([]object, bool, error) {
 	}
 	a, ok := v.([]any)
 	if !ok {
-		return nil, false, fmt.Errorf("%s: %q is not a list", where, key)
+		return nil, false, fmt.Errorf("%s: %+q is not a list", where, key)
 	}
 	out := make([]object, 0, len(a))
 	for i, e := range a {
@@ -101,7 +101,7 @@ func readProps(o object, where string) (props, error) {
 			return ps, fmt.Errorf("%s: prop without name", at)
 		}
 		if _, dup := ps.byName[n]; dup {
-			return ps, fmt.Errorf("%s: the prop %q occurs more than once", where, n)
+			return ps, fmt.Errorf("%s: the prop %+q occurs more than once", where, clip(n))
 		}
 		var pr prop
 		if pr.value, pr.hasValue, err = getString(p, "value", at); err != nil {
@@ -122,7 +122,7 @@ func (ps props) value(name string) (string, bool, error) {
 		return "", false, nil
 	}
 	if !p.hasValue {
-		return "", false, fmt.Errorf("%s: the prop %q has no value", ps.where, name)
+		return "", false, fmt.Errorf("%s: the prop %+q has no value", ps.where, clip(name))
 	}
 	return p.value, true, nil
 }

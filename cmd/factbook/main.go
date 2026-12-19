@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/grundschutz-docs/catalog/internal/factbook"
 )
@@ -41,7 +42,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	data := book.JSONL()
 	if *out != "" {
-		err = os.WriteFile(*out, data, 0o644)
+		err = writeAtomic(*out, data)
 	} else {
 		_, err = stdout.Write(data)
 	}
@@ -51,4 +52,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, book.FB1)
 	return 0
+}
+
+// writeAtomic writes data to a temporary file in the directory of path,
+// syncs it and renames it over path, so that path holds either the old
+// content or the whole new fact book, never a part. On an error the
+// temporary file is removed.
+func writeAtomic(path string, data []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(data); err != nil {
+		return err
+	}
+	if err = f.Chmod(0o644); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }

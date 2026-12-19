@@ -3,6 +3,7 @@ package factbook
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -27,6 +28,9 @@ func parseCSV(file string, data []byte, required []string) (*table, error) {
 	if !utf8.Valid(data) {
 		return nil, fmt.Errorf("%s: not valid UTF-8", file)
 	}
+	if strings.HasPrefix(string(data), "\uFEFF") {
+		return nil, fmt.Errorf("%s: starts with a byte order mark (U+FEFF), which section 1.2 does not allow", file)
+	}
 	records, err := csvRecords(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
@@ -37,13 +41,13 @@ func parseCSV(file string, data []byte, required []string) (*table, error) {
 	t := &table{file: file, header: map[string]int{}, indexes: map[string]lookupIndex{}}
 	for i, h := range records[0] {
 		if _, dup := t.header[h]; dup {
-			return nil, fmt.Errorf("%s: duplicate header name %q", file, h)
+			return nil, fmt.Errorf("%s: duplicate header name %+q", file, clip(h))
 		}
 		t.header[h] = i
 	}
 	for _, c := range required {
 		if _, ok := t.header[c]; !ok {
-			return nil, fmt.Errorf("%s: missing column %q", file, c)
+			return nil, fmt.Errorf("%s: missing column %+q", file, c)
 		}
 	}
 	for n, r := range records[1:] {
@@ -141,13 +145,19 @@ type lookupIndex map[string][]int
 
 // lookup finds the rows whose norm(cell) in column equals n (section 4.1).
 // It returns the matching row, or -1 if none. More than one match is an error.
-func (t *table) lookup(column, n string) (int, error) {
+// For a list lookup, a cell of the column that contains a comma is an error,
+// as splitting could never match it (section 4.1).
+func (t *table) lookup(column, n string, list bool) (int, error) {
 	idx, ok := t.indexes[column]
 	if !ok {
 		built := lookupIndex{}
 		for r := range t.rows {
+			cell := t.cell(r, column)
+			if list && strings.Contains(cell, ",") {
+				return 0, fmt.Errorf("%s, row %d, column %s: the cell %+q contains a comma", t.file, r+2, column, clip(cell))
+			}
 			// Cells of a namespace file belong to no element with parameters.
-			c, err := norm(t.cell(r, column), nil)
+			c, err := norm(cell, nil)
 			if err != nil {
 				return 0, fmt.Errorf("%s, row %d, column %s: %w", t.file, r+2, column, err)
 			}

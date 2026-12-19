@@ -194,7 +194,7 @@ func TestInvarianceParameterLabel(t *testing.T) {
 					ps[0] = p0
 					e["parameter"] = ps
 					ers, err := substituteKey(prose, []param{{id: idOf(r, 0), label: "einer   Woche"}, {id: idOf(r, 1), label: "den Beteiligten"}},
-						paramIDs{idOf(r, 0): 1, idOf(r, 1): 1})
+						paramIDs{idOf(r, 0): 0, idOf(r, 1): 1})
 					if err != nil {
 						t.Fatal(err)
 					}

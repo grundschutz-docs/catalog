@@ -23,6 +23,13 @@ const UnicodeVersion = "17.0.0"
 // MaxCatalogBytes is the size limit of the catalogue (section 1.1).
 const MaxCatalogBytes = 64 << 20
 
+// MaxCSVBytes is the size limit of a namespace file (section 1.2).
+const MaxCSVBytes = 16 << 20
+
+// MaxNesting is the most nested objects and arrays the catalogue may have,
+// the top-level object counted as 1 (section 1.1).
+const MaxNesting = 256
+
 // Namespace files and the columns the specification names in them
 // (sections 1 and 3). A missing column is an error even if no row is used.
 var namespaceFiles = map[string][]string{
@@ -68,24 +75,46 @@ func (b *Book) JSONL() []byte {
 // ReadFiles reads the catalogue file and the namespace directory and builds
 // the fact book.
 func ReadFiles(catalogPath, namespaceDir string) (*Book, error) {
-	f, err := os.Open(catalogPath)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := readLimited(f, MaxCatalogBytes)
+	data, err := readRegular(catalogPath, MaxCatalogBytes)
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: %w", err)
 	}
 	ns := map[string][]byte{}
 	for _, n := range NamespaceFiles() {
-		b, err := os.ReadFile(filepath.Join(namespaceDir, n))
+		b, err := readRegular(filepath.Join(namespaceDir, n), MaxCSVBytes)
 		if err != nil {
-			return nil, fmt.Errorf("namespace file: %w", err)
+			return nil, fmt.Errorf("namespace file %s: %w", n, err)
 		}
 		ns[n] = b
 	}
 	return Build(data, ns)
+}
+
+// readRegular reads a file that must be a regular file, not a symbolic link
+// or any other kind of file (section 1.1), of at most limit bytes. The file
+// is checked before opening (Lstat, so a link is seen as a link) and again
+// after (the opened file must be the same regular file).
+func readRegular(path string, limit int64) ([]byte, error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() {
+		return nil, fmt.Errorf("%+q is not a regular file (%s)", clip(path), before.Mode().Type())
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	after, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !after.Mode().IsRegular() || !os.SameFile(before, after) {
+		return nil, fmt.Errorf("%+q changed while it was opened", clip(path))
+	}
+	return readLimited(f, limit)
 }
 
 // Build makes the fact book from the catalogue bytes and the namespace files,
@@ -103,20 +132,27 @@ func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
 		if !ok {
 			return nil, fmt.Errorf("namespace file %s is missing", n)
 		}
+		if len(data) > MaxCSVBytes {
+			return nil, fmt.Errorf("namespace file %s: larger than %d bytes", n, MaxCSVBytes)
+		}
 		t, err := parseCSV(n, data, namespaceFiles[n])
 		if err != nil {
 			return nil, err
 		}
 		tables[n] = t
 	}
-	if err := uniqueKuerzel(tables["practices.csv"]); err != nil {
+	kuerzel, err := kuerzelIndex(tables["practices.csv"])
+	if err != nil {
 		return nil, err
 	}
 	root, err := decodeCatalog(catalog)
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: %w", err)
 	}
-	r := &reader{tables: tables, byID: map[string]*element{}}
+	if n := nesting(root); n > MaxNesting {
+		return nil, fmt.Errorf("catalogue: %d nested objects and arrays, at most %d are allowed", n, MaxNesting)
+	}
+	r := &reader{tables: tables, byID: map[string]*element{}, kuerzel: kuerzel}
 	if err := r.walk(root); err != nil {
 		return nil, err
 	}
@@ -140,6 +176,38 @@ func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
 		return nil, err
 	}
 	return book, nil
+}
+
+// nesting returns the depth of nested objects and arrays in v; the value
+// itself counts as 1 if it is an object or array.
+func nesting(v any) int {
+	max := 0
+	switch t := v.(type) {
+	case map[string]any:
+		for _, e := range t {
+			if n := nesting(e); n > max {
+				max = n
+			}
+		}
+	case []any:
+		for _, e := range t {
+			if n := nesting(e); n > max {
+				max = n
+			}
+		}
+	default:
+		return 0
+	}
+	return max + 1
+}
+
+// clipAll is clip for every element of a list.
+func clipAll(ss []string) []string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = clip(s)
+	}
+	return out
 }
 
 // artOrder is the order of kinds (section 2.2).
@@ -176,7 +244,7 @@ func sortEntries(entries []map[string]any) error {
 	for i := 1; i < len(entries); i++ {
 		if less(entries[i-1], entries[i]) == 0 {
 			// Section 1.3: two entries of one kind with the same key.
-			return fmt.Errorf("two %s entries with the key %v", entries[i]["art"], entryKey(entries[i]))
+			return fmt.Errorf("two %s entries with the key %+q", entries[i]["art"], clipAll(entryKey(entries[i])))
 		}
 	}
 	return nil
