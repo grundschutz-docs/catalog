@@ -73,6 +73,8 @@ gh attestation verify <file> --repo grundschutz-docs/catalog \
 
 Genuine releases come from this repository only, built by its release workflow from `main`; the attestation proves it.
 
+How to read a fact book and get from a fact back to the BSI's wording: [`docs/using-a-release.md`](docs/using-a-release.md).
+
 ## Status
 
 **Early, no release yet.** What exists: decisions as ADRs (in German) in [`docs/adr/`](docs/adr/), the form guard, the
