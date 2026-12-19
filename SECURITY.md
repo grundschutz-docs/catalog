@@ -6,7 +6,7 @@ Vulnerabilities in this repository: the readers and the producer of the fact boo
 provenance, and the GitHub Actions workflows. Two cases matter most here: BSI input that a reader accepts although
 it should reject it, and a release file whose content does not match its manifest or attestation.
 
-Wrong or contradictory catalogue content is not a security issue. It belongs in an ordinary issue.
+Wrong or contradictory catalog content is not a security issue. It belongs in an ordinary issue.
 
 ## Supported versions
 

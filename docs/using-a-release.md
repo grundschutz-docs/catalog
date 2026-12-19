@@ -13,7 +13,7 @@ contains and promises is decided in [ADR 0003](adr/0003-releases.md); every fiel
 | `MANIFEST.json` | version, specification, commit of this repository, the two readers that agreed, and per state the BSI commit, date, `fb1`, file name, size and SHA-256 of the compressed and the uncompressed file |
 | `NOTICE`, `CC-BY-SA-4.0.txt` | origin of the data and its licence |
 
-The fact books are derived from the BSI catalogue and are under CC BY-SA 4.0.
+The fact books are derived from the BSI catalog and are under CC BY-SA 4.0.
 
 ## Check it
 
@@ -58,7 +58,7 @@ jq -r '.widersprueche[]' $F | sed -E 's/:[0-9a-f]{64}$//' | sort | uniq -c | sor
 ## From a fact back to the wording
 
 A fact book holds checksums instead of texts: it stays small, and the wording stays with its source. To show a text,
-read it from the BSI catalogue of the same state (the commit is in the manifest) and look it up by UUID:
+read it from the BSI catalog of the same state (the commit is in the manifest) and look it up by UUID:
 
 ```sh
 jq -r --arg u 80351189-6ffc-495e-a995-6219b9704724 \
