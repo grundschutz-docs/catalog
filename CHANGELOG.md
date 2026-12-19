@@ -7,3 +7,16 @@ Each release has a section `## [X.Y.Z] - YYYY-MM-DD`; the release workflow refus
 turns out to be wrong is never changed or removed: a later release fixes it, and its section here says so.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-19
+
+The first release.
+
+- The fact books of all 20 BSI states from 27 July to 18 December 2026, up to the BSI commit `6d4a2b8`, written as
+  [specification v1](docs/spec/faktenbuch-v1.md) defines them.
+- Every state has passed the form guard, and both readers, in Go and in Python, wrote the same bytes for it.
+- `MANIFEST.json` names, for each state, its BSI commit and date, the fingerprint `fb1`, and the size and SHA-256 of
+  each file. Each file carries an attestation that this repository's release workflow built it from `main`.
+
+How to check a release, read a fact book and get from a fact to the BSI's wording:
+[docs/using-a-release.md](docs/using-a-release.md).
