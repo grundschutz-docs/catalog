@@ -650,6 +650,51 @@ class DifferentialRulesTest(StateTestCase):
         r = self.entry(entries, "anforderung", uuid=U_R1)
         self.assertNotIn("handlungswort", r)
         self.assertEqual(r["widersprueche"], ["unbekannt:handlungswort:" + sha("")])
+        c = cat()
+        stmt(req1(c))["props"][1]["value"] = "  \n"
+        entries, _, _ = self.run_state(c, sub="ws")
+        r = self.entry(entries, "anforderung", uuid=U_R1)
+        self.assertEqual(r["widersprueche"], ["unbekannt:handlungswort:" + sha("")])
+
+
+class SecondDifferentialRulesTest(StateTestCase):
+    """Rules added after the second differential test."""
+
+    def test_kuerzel_equal_norm(self):
+        csvs = base_csvs()
+        csvs["practices.csv"] = "Kürzel,Schwerpunkt,Nummerierung\nP,T,1\nGC,T,2\nGC ,T,3\n"
+        self.assert_error(csvs=csvs, contains="same norm")
+        csvs["practices.csv"] = "Kürzel,Schwerpunkt,Nummerierung\nP,T,1\nGC,T,2\nGD,T,3\n"
+        self.run_state(csvs=csvs)
+
+    def test_kuerzel_empty_after_norm(self):
+        csvs = base_csvs()
+        csvs["practices.csv"] = "Kürzel,Schwerpunkt,Nummerierung\nP,T,1\n ,T,2\n"
+        self.assert_error(csvs=csvs, contains="empty after norm")
+
+    def test_metadata_prop_value_must_be_string(self):
+        c = cat()
+        c["catalog"]["metadata"]["props"] = [{"name": "x", "value": 1}]
+        self.assert_error(c, contains="not a string")
+        c = cat()
+        c["catalog"]["back-matter"] = {"resources": [{"props": [{"name": "x"}]}]}
+        self.assert_error(c, contains="value")
+        c = cat()
+        c["catalog"]["metadata"]["props"] = [{"name": "x", "value": "1"}]
+        self.run_state(c)
+
+    def test_empty_lookup_cell(self):
+        for fname, text in (
+            ("action_words.csv", "Infinitiv,UUID\nregeln,%s\n,%s\n" % (U_A1, U_Z1)),
+            ("action_words.csv", "Infinitiv,UUID\nregeln,%s\n　,%s\n" % (U_A1, U_Z1)),
+            ("tags.csv", "Tag,Bedeutung\nZero Trust,x\n,y\n"),
+        ):
+            csvs = base_csvs()
+            csvs[fname] = text
+            self.assert_error(csvs=csvs, contains="empty after norm")
+        csvs = base_csvs()
+        csvs["tags.csv"] = "Tag,Bedeutung\nZero Trust,\n"
+        self.run_state(csvs=csvs)
 
 
 if __name__ == "__main__":

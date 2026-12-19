@@ -240,6 +240,11 @@ class Catalog:
                 for key in ("groups", "controls"):
                     if key in node and key not in allowed:
                         raise FactbookError("key %s in a place where it is not allowed" % q(key))
+                # Section 1.3: every prop value anywhere (metadata included)
+                # must be a string.
+                if "props" in node:
+                    for p in get_list(node, "props", "props"):
+                        get_str(p, "value", "prop %s" % q(p.get("name", "")), True)
                 stack.extend(node.values())
             elif isinstance(node, list):
                 stack.extend(node)
@@ -262,6 +267,10 @@ class Lookup:
                     "%s column %s: a cell contains a comma: %s" % (q(table.name), q(column), q(cell))
                 )
             n = norm(cell, None)
+            if n == "":
+                raise FactbookError(
+                    "%s column %s: a cell is empty after norm (row %d)" % (q(table.name), q(column), row + 2)
+                )
             if n in self.index:
                 raise FactbookError(
                     "%s column %s: two cells with the same norm: %s" % (q(table.name), q(column), q(n))
@@ -291,6 +300,9 @@ class Namespaces:
             if k in self.practice_rows:
                 raise FactbookError("practices.csv: two rows with the Kürzel %s" % q(k))
             self.practice_rows[k] = row
+        # Section 4.1: Kürzel counts as a lookup column (no empty norm, no two
+        # equal norms); the practice itself is still found byte-equal (3.1).
+        Lookup(prac, "Kürzel", False)
         # SPEC-QUESTION: "Every row of a namespace file is checked" is read to
         # cover the Nummerierung rule of section 3.1 too: a non-empty cell
         # that is not a decimal number is an error even in a row no practice
