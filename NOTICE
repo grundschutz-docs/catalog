@@ -7,8 +7,10 @@ It contains and publishes data derived from the Grundschutz++ catalogue
 ("Stand-der-Technik-Bibliothek") of the Bundesamt fuer Sicherheit in der
 Informationstechnik (BSI), https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek,
 licensed under the Creative Commons Attribution-ShareAlike 4.0 International
-licence (CC BY-SA 4.0, see LICENSES/CC-BY-SA-4.0.txt). The data is restructured
-into a canonical form, and texts are replaced by checksums where noted. Those
-derived files remain under CC BY-SA 4.0. REUSE.toml lists the affected paths.
+licence (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/; the text
+is in LICENSES/CC-BY-SA-4.0.txt, in a release in CC-BY-SA-4.0.txt). The data is
+restructured into a canonical form, and texts are replaced by checksums where
+noted. Those derived files, among them the fact books of a release, remain under
+CC BY-SA 4.0. REUSE.toml lists the affected paths in this repository.
 
 This is not an official BSI offering.

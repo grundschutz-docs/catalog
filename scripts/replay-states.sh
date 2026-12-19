@@ -14,6 +14,10 @@
 # With a fourth argument, a second, independent reader reads every state as well,
 # and both fact books must be byte-identical.
 #
+# With FACTBOOK_OUT set to an empty or new directory, every fact book of the first
+# reader is kept there as <commit>.jsonl, and states.tsv lists "<commit> <date> <fb1>"
+# in order; the release workflow builds the release from it (ADR 0003).
+#
 # Usage: replay-states.sh <BSI clone> <formguard binary> [<factbook reader> [<second reader>]]
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
 
@@ -42,6 +46,14 @@ if [ "$(git -C "$bsi" rev-parse --is-shallow-repository)" = true ]; then
   exit 2
 fi
 git -C "$bsi" cat-file -e "$head^{commit}" 2>/dev/null || { echo "replay: $head not in $bsi" >&2; exit 2; }
+
+keep="${FACTBOOK_OUT:-}"
+if [ -n "$keep" ]; then
+  [ -n "$reader" ] || { echo "replay: FACTBOOK_OUT needs a fact book reader" >&2; exit 2; }
+  mkdir -p "$keep" || exit 2
+  [ -z "$(ls -A "$keep")" ] || { echo "replay: FACTBOOK_OUT $keep is not empty" >&2; exit 2; }
+  case "$keep" in /*) ;; *) keep="$PWD/$keep" ;; esac
+fi
 
 work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
@@ -80,6 +92,10 @@ for c in $states; do
       fb1=$(grep -o 'fb1:[0-9a-f]*' "$dir/reader")
       sum=$(sha256sum "$dir/faktenbuch.jsonl" 2>/dev/null || shasum -a 256 "$dir/faktenbuch.jsonl")
       echo "$c $fb1 ${sum%% *}" >> "$work/vectors"
+      if [ -n "$keep" ]; then
+        cp "$dir/faktenbuch.jsonl" "$keep/$c.jsonl" || exit 2
+        echo "$c $(git -C "$bsi" log -1 --format=%cs "$c") $fb1" >> "$keep/states.tsv"
+      fi
       echo "    fact book: $fb1"
       if [ -n "$reader2" ]; then
         if "$reader2" -catalog "$dir/cat.json" -namespaces "$dir/ns" -out "$dir/faktenbuch2.jsonl" 2> "$dir/reader2" \
