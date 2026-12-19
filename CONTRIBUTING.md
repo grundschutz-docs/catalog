@@ -22,6 +22,10 @@ sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook pytho
 PYTHONPATH=python python3.15 -m unittest discover -s python/tests
 # differential test: <state dir> holds catalog.json and ns/ (the namespace files)
 python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook python/factbook-py
+
+# a release (ADR 0003): FACTBOOK_OUT keeps the fact books of the replay, manifest builds and verifies
+go build -o manifest ./cmd/manifest
+./manifest verify -dir <release dir> -vectors conformance/states/factbook-vectors
 ```
 
 ## Rules of this repository
