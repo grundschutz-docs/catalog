@@ -1,6 +1,6 @@
 # 0002: Faktenbuch v1: was ein Fakt ist
 
-Status: vorgeschlagen, 2026-12-18
+Status: angenommen, 2026-12-19 (vorgeschlagen 2026-12-18)
 
 ## Kontext
 
@@ -173,6 +173,10 @@ nicht aus den Rohdaten.
 
   Über alle 91 Paare von Ständen gab es keinen falschen Partner, und in keinem Stand haben zwei Anforderungen denselben
   Ersatzschlüssel. Der Rest sind echte Textänderungen.
+- **Angenommen nach zwei unabhängigen Umsetzungen** (2026-12-19): Ein Leser in Go und einer in Python, jeweils nur
+  aus der Spezifikation geschrieben, ohne den anderen zu kennen, erzeugen für alle 20 BSI-Stände Byte für Byte
+  dasselbe Faktenbuch und bestehen einen Differenztest mit 48 Randfällen samt erwartetem Ergebnis. Die Prüfwerte
+  stehen in `conformance/states/factbook-vectors`.
 - **Eine unabhängige Prüfung** hat alle Zahlen dieses ADR selbst nachgemessen und die Lücken gefunden, die in diese
   Fassung eingeflossen sind (Mischformen, Schlüssel der Gruppen, Verweise, ASCII, Blatt des Fingerabdrucks).
 - **RFC 6962** im Original gelesen: Die Teilungsregel gilt für jede Zahl von Blättern. Die Sortierung ist eine eigene
