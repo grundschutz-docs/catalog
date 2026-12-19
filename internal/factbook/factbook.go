@@ -1,4 +1,4 @@
-// Package factbook reads one BSI state (the resolved Grundschutz++ catalogue
+// Package factbook reads one BSI state (the resolved Grundschutz++ catalog
 // and the namespace directory) and produces its fact book and the content
 // fingerprint fb1, as docs/spec/faktenbuch-v1.md defines them.
 //
@@ -20,13 +20,13 @@ import (
 // space is a fixed list (section 4.3) and does not depend on the tables.
 const UnicodeVersion = "17.0.0"
 
-// MaxCatalogBytes is the size limit of the catalogue (section 1.1).
+// MaxCatalogBytes is the size limit of the catalog (section 1.1).
 const MaxCatalogBytes = 64 << 20
 
 // MaxCSVBytes is the size limit of a namespace file (section 1.2).
 const MaxCSVBytes = 16 << 20
 
-// MaxNesting is the most nested objects and arrays the catalogue may have,
+// MaxNesting is the most nested objects and arrays the catalog may have,
 // the top-level object counted as 1 (section 1.1).
 const MaxNesting = 256
 
@@ -72,12 +72,12 @@ func (b *Book) JSONL() []byte {
 	return buf.Bytes()
 }
 
-// ReadFiles reads the catalogue file and the namespace directory and builds
+// ReadFiles reads the catalog file and the namespace directory and builds
 // the fact book.
 func ReadFiles(catalogPath, namespaceDir string) (*Book, error) {
 	data, err := readRegular(catalogPath, MaxCatalogBytes)
 	if err != nil {
-		return nil, fmt.Errorf("catalogue: %w", err)
+		return nil, fmt.Errorf("catalog: %w", err)
 	}
 	ns := map[string][]byte{}
 	for _, n := range NamespaceFiles() {
@@ -117,14 +117,14 @@ func readRegular(path string, limit int64) ([]byte, error) {
 	return readLimited(f, limit)
 }
 
-// Build makes the fact book from the catalogue bytes and the namespace files,
+// Build makes the fact book from the catalog bytes and the namespace files,
 // keyed by file name (see NamespaceFiles).
 func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
 	if unicode.Version != UnicodeVersion {
 		return nil, fmt.Errorf("built with Unicode %s tables, the specification requires %s", unicode.Version, UnicodeVersion)
 	}
 	if len(catalog) > MaxCatalogBytes {
-		return nil, fmt.Errorf("catalogue: larger than %d bytes", MaxCatalogBytes)
+		return nil, fmt.Errorf("catalog: larger than %d bytes", MaxCatalogBytes)
 	}
 	tables := map[string]*table{}
 	for _, n := range NamespaceFiles() {
@@ -147,10 +147,10 @@ func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
 	}
 	root, err := decodeCatalog(catalog)
 	if err != nil {
-		return nil, fmt.Errorf("catalogue: %w", err)
+		return nil, fmt.Errorf("catalog: %w", err)
 	}
 	if n := nesting(root); n > MaxNesting {
-		return nil, fmt.Errorf("catalogue: %d nested objects and arrays, at most %d are allowed", n, MaxNesting)
+		return nil, fmt.Errorf("catalog: %d nested objects and arrays, at most %d are allowed", n, MaxNesting)
 	}
 	r := &reader{tables: tables, byID: map[string]*element{}, kuerzel: kuerzel}
 	if err := r.walk(root); err != nil {

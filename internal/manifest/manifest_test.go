@@ -14,7 +14,7 @@ import (
 )
 
 // testdata/fixture.jsonl and fixture.fb1 were written by the Go fact book reader from
-// its synthetic test catalogue (no BSI data). This package recomputes fb1 with code of
+// its synthetic test catalog (no BSI data). This package recomputes fb1 with code of
 // its own; both must agree.
 func TestFB1AgreesWithTheReader(t *testing.T) {
 	data, err := os.ReadFile("testdata/fixture.jsonl")

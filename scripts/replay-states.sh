@@ -3,8 +3,8 @@
 #   1. it stops at exactly the commits in conformance/states/expected-stops,
 #   2. the union of all states equals conformance/states/accepted-form.json.
 #
-# The states are the commits that changed an input: the catalogue file or a
-# file in the namespace directory (a catalogue commit can come before the
+# The states are the commits that changed an input: the catalog file or a
+# file in the namespace directory (a catalog commit can come before the
 # namespace files that fit it, as on 2026-12-18). They are taken from git log
 # of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
 #

@@ -28,7 +28,7 @@ jobs:
             fsfe/reuse:6.3.0@sha256:2748d04c2adeb747c9a44831bc99a9cbfd7bf7ff6fc371a4b63204944e3e47b6 \
             lint --json > "$RUNNER_TEMP/reuse.json" || true
           # Known exception with an end condition: CC-BY-SA-4.0 is in LICENSES/ before the
-          # first file derived from the BSI catalogue exists. It counts as unused until then.
+          # first file derived from the BSI catalog exists. It counts as unused until then.
           # The exception ends by itself as soon as one of the paths from REUSE.toml exists.
           if [ -e conformance/states ] || [ -e tests/vectors ]; then allowed='[]'; else allowed='["CC-BY-SA-4.0"]'; fi
           jq --argjson allowed "$allowed" -e '

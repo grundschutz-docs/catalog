@@ -1,4 +1,4 @@
-// Package form derives the shape of a BSI catalogue state and compares it with
+// Package form derives the shape of a BSI catalog state and compares it with
 // the shape that has been accepted before.
 //
 // The shape is a set of plain statements, derived without a hand-picked list of
@@ -21,7 +21,7 @@
 // subcontrol.
 //
 // A state stops when one of these holds:
-//   - a statement about catalogue content is not in the accepted shape (the
+//   - a statement about catalog content is not in the accepted shape (the
 //     union of every shape a person has accepted), for example a mix of old and
 //     new identifiers, which forms a new set in "shapes=";
 //   - a required field is missing: a path every element of its kind had in
@@ -64,7 +64,7 @@ var markers = []struct{ name, text string }{
 	{"pipe", "|"},
 }
 
-// Form is the shape of one or more catalogue states.
+// Form is the shape of one or more catalog states.
 type Form struct {
 	Format     int      `json:"format"`
 	Enums      []string `json:"enums"`
@@ -105,7 +105,7 @@ type Namespace struct {
 	Rows    map[string]int      // CSV file name -> number of data rows
 }
 
-// Derive returns the shape of a decoded catalogue document and its namespace
+// Derive returns the shape of a decoded catalog document and its namespace
 // directory. knownEnums lists props that are enumerations from earlier states.
 func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 	root, ok := doc.(map[string]any)

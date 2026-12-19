@@ -7,7 +7,7 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Bruno Deanoz"
 SPDX-License-Identifier = "Apache-2.0"
 
-# Files derived from the BSI catalogue. Later annotations win over earlier ones.
+# Files derived from the BSI catalog. Later annotations win over earlier ones.
 [[annotations]]
 path = ["conformance/states/**", "tests/vectors/**"]
 precedence = "override"

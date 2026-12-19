@@ -13,10 +13,10 @@ const doc = `{"catalog":{"groups":[{"id":"_11111111-1111-1111-1111-111111111111"
   "controls":[{"id":"_22222222-2222-2222-2222-222222222222","class":"x","title":"A",
     "props":[{"name":"label","value":"GC.1"}]}]}]}}`
 
-func files(t *testing.T, catalogue string, csv string) (dir string) {
+func files(t *testing.T, catalog string, csv string) (dir string) {
 	t.Helper()
 	dir = t.TempDir()
-	must(t, os.WriteFile(filepath.Join(dir, "cat.json"), []byte(catalogue), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "cat.json"), []byte(catalog), 0o644))
 	must(t, os.Mkdir(filepath.Join(dir, "ns"), 0o755))
 	must(t, os.WriteFile(filepath.Join(dir, "ns", "practices.csv"), []byte(csv), 0o644))
 	return dir
@@ -79,11 +79,11 @@ func TestErrorsExitTwo(t *testing.T) {
 	acc := filepath.Join(dir, "acc.json")
 	for name, args := range map[string][]string{
 		"no command":            {},
-		"unknown command":       {"frobnicate", "-catalog", cat}, // a valid catalogue: only the command is wrong
+		"unknown command":       {"frobnicate", "-catalog", cat}, // a valid catalog: only the command is wrong
 		"missing -catalog":      {"derive"},
 		"duplicate key":         {"derive", "-catalog", bad},
 		"stray argument":        {"derive", "-catalog", cat, "extra"},
-		"missing catalogue":     {"derive", "-catalog", filepath.Join(dir, "nope.json")},
+		"missing catalog":       {"derive", "-catalog", filepath.Join(dir, "nope.json")},
 		"check without ns":      {"check", "-catalog", cat, "-accepted", acc},
 		"accept without ns":     {"accept", "-catalog", cat, "-accepted", acc},
 		"CSV row with too few":  {"derive", "-catalog", cat, "-namespaces", ragged},

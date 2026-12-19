@@ -53,15 +53,15 @@ type reader struct {
 func (r *reader) walk(root object) error {
 	v, ok := root["catalog"]
 	if !ok {
-		return fmt.Errorf("catalogue: no \"catalog\" object")
+		return fmt.Errorf("catalog: no \"catalog\" object")
 	}
 	cat, ok := v.(object)
 	if !ok {
-		return fmt.Errorf("catalogue: \"catalog\" is not an object")
+		return fmt.Errorf("catalog: \"catalog\" is not an object")
 	}
 	r.markTree(cat)
 	if _, ok := cat["controls"]; ok {
-		return fmt.Errorf("catalogue: catalog.controls is a placement the specification does not allow")
+		return fmt.Errorf("catalog: catalog.controls is a placement the specification does not allow")
 	}
 	practices, _, err := getObjects(cat, "groups", "catalog")
 	if err != nil {
@@ -69,7 +69,7 @@ func (r *reader) walk(root object) error {
 	}
 	if len(practices) == 0 {
 		// Section 1.3: an empty fact book would look like a valid state.
-		return fmt.Errorf("catalogue: no practice")
+		return fmt.Errorf("catalog: no practice")
 	}
 	for i, p := range practices {
 		pe, err := r.add("praktik", p, fmt.Sprintf("catalog.groups[%d]", i), nil, nil, nil)

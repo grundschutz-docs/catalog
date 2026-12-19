@@ -20,7 +20,7 @@ func readLimited(r io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// decodeCatalog reads the catalogue with the checks of section 1.1 and
+// decodeCatalog reads the catalog with the checks of section 1.1 and
 // returns the top-level object.
 func decodeCatalog(data []byte) (object, error) {
 	v, err := strictjson.DecodeBytes(data)

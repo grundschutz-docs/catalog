@@ -1,4 +1,4 @@
-// Command formguard derives the shape of a BSI catalogue state and compares it
+// Command formguard derives the shape of a BSI catalog state and compares it
 // with the accepted shape. See internal/form for what a shape is.
 //
 //	formguard derive -catalog FILE [-namespaces DIR] [-accepted FILE]
@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	maxCatalogue = 64 << 20 // bytes; the catalogue of 2026-12-18 has about 6 MB
-	maxCSV       = 16 << 20
+	maxCatalog = 64 << 20 // bytes; the catalog of 2026-12-18 has about 6 MB
+	maxCSV     = 16 << 20
 )
 
 func main() {
@@ -46,7 +46,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	catalog := fs.String("catalog", "", "resolved catalogue JSON of the BSI state")
+	catalog := fs.String("catalog", "", "resolved catalog JSON of the BSI state")
 	namespaces := fs.String("namespaces", "", "directory with the namespace CSV files of the same state")
 	acceptedPath := fs.String("accepted", "", "accepted shape (JSON)")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -127,7 +127,7 @@ func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, er
 		return nil, err
 	}
 	defer f.Close()
-	doc, err := strictjson.Decode(f, maxCatalogue)
+	doc, err := strictjson.Decode(f, maxCatalog)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(catalogPath), err)
 	}

@@ -376,7 +376,7 @@ func TestJSONErrors(t *testing.T) {
 	}
 	big := make([]byte, MaxCatalogBytes+1)
 	if _, err := Build(big, ns); err == nil || !strings.Contains(err.Error(), "larger") {
-		t.Errorf("oversized catalogue: %v", err)
+		t.Errorf("oversized catalog: %v", err)
 	}
 }
 
@@ -467,7 +467,7 @@ func TestBindungLabelPlaceholders(t *testing.T) {
 	}
 }
 
-func TestInsertPlaceholderErrorsInCatalogue(t *testing.T) {
+func TestInsertPlaceholderErrorsInCatalog(t *testing.T) {
 	c := fixture()
 	statementOf(req1(c))["prose"] = "x {{ insert: param, pa.1.2-prm1 }}"
 	buildErr(t, c, namespaces(), "names no parameter")
