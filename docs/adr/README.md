@@ -1,0 +1,14 @@
+# Architekturentscheidungen (ADR)
+
+Eine Datei je Entscheidung, Vorlage in [0000-template.md](0000-template.md). Der Status steht in der jeweiligen Datei;
+diese Übersicht nennt ihn nur, damit man nicht alle öffnen muss. Eine Entscheidung, die eine frühere ablöst, nennt sie
+in ihrem Status, die frühere verweist zurück.
+
+Die ADRs sind deutsch, weil Grundschutz++ vor allem für deutsche Firmen und Institutionen gedacht ist. Code,
+Kommentare, Commit-Nachrichten, die Spezifikation und die übrigen Dateien des Repositorys sind englisch.
+
+| Nr. | Titel | Status |
+|---|---|---|
+| [0001](0001-zweck-und-grenzen.md) | Zweck und Grenzen | angenommen |
+| [0002](0002-faktenbuch-v1.md) | Faktenbuch v1: was ein Fakt ist | angenommen |
+| [0003](0003-releases.md) | Releases | vorgeschlagen |

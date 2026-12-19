@@ -2,36 +2,81 @@
 
 A checked, versioned data foundation built from the Grundschutz++ catalogue of the German Federal Office for
 Information Security (BSI). Tools that use it get the requirements, their structure and their history in a stable
-form, without having to understand the BSI's source format themselves.
+form, without having to read the BSI's source format themselves, and without trusting anyone: every number can be
+recomputed from the BSI's own repository.
 
 This is not an official BSI offering.
 
+## Why this exists
+
+The BSI publishes the catalogue as OSCAL JSON, with CSV files for its vocabularies, and updates it often. Between
+27 July and 18 December 2026 there were **20 states** (commits that changed one of these inputs). Some of them changed
+not the content but the shape of the data:
+
+- On **1 October 2026** a column was inserted into the middle of `target_object_categories.csv`. A reader that reads
+  columns by position has been reading the wrong column since then.
+- On **18 December 2026** every identifier changed from a readable ID to `_<uuid>`, the readable ID moved into a
+  property, practice descriptions moved to another field, and the OSCAL version went from 1.1.3 to 1.2.3. For a short
+  time the catalogue and its CSV files did not match: the new practices were in one and not yet in the other.
+
+None of this is a mistake on the BSI's side; the catalogue is being built in the open. But a program that reads the
+format directly keeps running through such a change and produces data that looks right and is not.
+
+## How catalog answers it
+
+- **A form guard** derives the shape of every state without a hand-picked feature list and stops when the shape is
+  new, a required field is missing, or a reference does not resolve. A person decides before anything is used.
+- **A binding specification** of the fact book ([`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md)): one line
+  per practice, group, requirement and target object, facts and checksums instead of wording, defined to the byte.
+- **Two independent readers**, in Go and in Python, each written from the specification alone, without seeing the other.
+- **All past states as a regression suite.** Every pull request replays every BSI state through the form guard and both
+  readers.
+
+## What this has shown so far
+
+| | |
+|---|---|
+| Both readers, all 20 states | byte-identical fact books, 24,011 lines, on the first attempt |
+| Edge cases built from a real state | 48, each with its expected verdict, passed by both readers |
+| Changes of shape found | both described above, at exactly those two of the 20 states and nowhere else |
+| Independent recomputation of the fingerprint | a third implementation reaches the same `fb1` for every state |
+| Data checked downstream | the exports of [grundschutz-docs.de](https://grundschutz-docs.de) were compared field by field with the fact book; it found placeholders left raw in a download, which that site's own checks had missed, and which are now fixed |
+
+## Verify it yourself
+
+You need Go 1.27, Python 3.15 and a full clone of
+[`BSI-Bund/Stand-der-Technik-Bibliothek`](https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek).
+
+```sh
+go build -o formguard ./cmd/formguard && go build -o factbook ./cmd/factbook
+# replays every state up to conformance/bsi-head through the form guard and both readers,
+# and compares fingerprints and checksums with conformance/states/factbook-vectors
+sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook python/factbook-py
+```
+
+A release can be checked without the BSI repository: `manifest verify` recomputes the fingerprint of every fact book
+with code of its own.
+
+```sh
+go build -o manifest ./cmd/manifest
+./manifest verify -dir <downloaded release> -vectors conformance/states/factbook-vectors
+gh attestation verify <file> --repo grundschutz-docs/catalog \
+  --signer-workflow grundschutz-docs/catalog/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+Genuine releases come from this repository only, built by its release workflow from `main`; the attestation proves it.
+
 ## Status
 
-**Early, no release yet.** Nothing here is meant to be used until there is a release.
-
-What exists:
-
-- **Decisions** as ADRs (in German) in [`docs/adr/`](docs/adr/).
-- **The form guard** (`cmd/formguard`): it derives the shape of a BSI state and stops when the shape is new, a
-  required field is missing or a reference does not resolve. Every pull request replays all past BSI states through
-  it (`scripts/replay-states.sh`); a state is every BSI commit that changes the catalogue or a namespace file.
-- **The specification of the fact book**, version 1: [`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md).
-- **Two fact book readers**, written independently from the specification alone: Go (`cmd/factbook`) and Python 3.15
-  (`python/factbook`). Every pull request reads all past BSI states with both; their fact books must be byte-identical
-  and match the test vectors in `conformance/states/factbook-vectors`. A differential test runs both on 48 edge cases.
-
-## What it is going to contain
-
-- **Releases** of the fact book per BSI state, with a manifest, checksums and provenance back to the BSI commit, so
-  that tools can use the data without reading the BSI format.
-- **A second implementation of the form guard**, as the fact book has today.
+**Early, no release yet.** What exists: decisions as ADRs (in German) in [`docs/adr/`](docs/adr/), the form guard, the
+binding specification, both readers, the differential test, the test vectors and the release workflow. The first
+release follows; see [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licence
 
 - Code, the specification and the project's own documentation: `Apache-2.0`.
   Copyright (c) 2026 Bruno Deanoz. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-- Data derived from the BSI catalogue: `CC-BY-SA-4.0`, with the BSI as the original author. See
-  [`LICENSES/CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt).
+- Data derived from the BSI catalogue, among them the fact books of a release: `CC-BY-SA-4.0`, with the BSI as the
+  original author. See [`LICENSES/CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt).
 
 Which path falls under which licence is recorded in [`REUSE.toml`](REUSE.toml).
