@@ -1,8 +1,11 @@
 # Fact book v1 (`faktenbuch.jsonl`)
 
-Status: **draft**. The decisions behind it are in [ADR 0002](../adr/0002-faktenbuch-v1.md). The values become binding
-when two independent implementations produce byte-identical fact books for every BSI state; until then this text may
-change.
+Status: **version 1, binding since 2026-12-19.** The decisions behind it are in [ADR 0002](../adr/0002-faktenbuch-v1.md).
+Two independent implementations (Go and Python, each written from this text alone) produce byte-identical fact books
+for every BSI state and agree on 48 edge cases with their expected verdicts; the test vectors are in section 8.
+
+A change that alters any output byte for any input needs a new version of this text. A clarification that changes no
+output is allowed in place and must keep both implementations and the test vectors passing.
 
 Key words: MUST, MUST NOT and MAY are used as in RFC 2119. Character properties (general category, `White_Space`,
 simple lowercase mapping) are those of **Unicode 17.0.0**; an implementation MUST use tables of that version (Go 1.27
