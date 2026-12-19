@@ -7,7 +7,7 @@
 
 # catalog
 
-A checked, versioned data foundation built from the Grundschutz++ catalogue of the German Federal Office for
+A checked, versioned data foundation built from the Grundschutz++ catalog of the German Federal Office for
 Information Security (BSI). Tools that use it get the requirements, their structure and their history in a stable
 form, without having to read the BSI's source format themselves, and without trusting anyone: every number can be
 recomputed from the BSI's own repository.
@@ -16,7 +16,7 @@ This is not an official BSI offering.
 
 ## Why this exists
 
-The BSI publishes the catalogue as OSCAL JSON, with CSV files for its vocabularies, and updates it often. Between
+The BSI publishes the catalog as OSCAL JSON, with CSV files for its vocabularies, and updates it often. Between
 27 July and 18 December 2026 there were **20 states** (commits that changed one of these inputs). Some of them changed
 not the content but the shape of the data:
 
@@ -24,9 +24,9 @@ not the content but the shape of the data:
   columns by position has been reading the wrong column since then.
 - On **18 December 2026** every identifier changed from a readable ID to `_<uuid>`, the readable ID moved into a
   property, practice descriptions moved to another field, and the OSCAL version went from 1.1.3 to 1.2.3. For a short
-  time the catalogue and its CSV files did not match: the new practices were in one and not yet in the other.
+  time the catalog and its CSV files did not match: the new practices were in one and not yet in the other.
 
-None of this is a mistake on the BSI's side; the catalogue is being built in the open. But a program that reads the
+None of this is a mistake on the BSI's side; the catalog is being built in the open. But a program that reads the
 format directly keeps running through such a change and produces data that looks right and is not.
 
 ## How catalog answers it
@@ -85,7 +85,7 @@ release follows; see [`CHANGELOG.md`](CHANGELOG.md).
 
 - Code, the specification and the project's own documentation: `Apache-2.0`.
   Copyright (c) 2026 Bruno Deanoz. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
-- Data derived from the BSI catalogue, among them the fact books of a release: `CC-BY-SA-4.0`, with the BSI as the
+- Data derived from the BSI catalog, among them the fact books of a release: `CC-BY-SA-4.0`, with the BSI as the
   original author. See [`LICENSES/CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt).
 
 Which path falls under which licence is recorded in [`REUSE.toml`](REUSE.toml).
