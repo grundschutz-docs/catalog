@@ -111,7 +111,7 @@ without duplicates).
 | `beschreibung` | name: form `uuid`: `prose` of the part named `overview`; form `kennung`: the `remarks` of the prop `label` | optional |
 | `sort_id` | `value` of the prop `sort-id`, as a string | optional |
 | `schwerpunkt` | column `Schwerpunkt` of the row of `practices.csv` whose `Kürzel` is byte-equal to `kennung` | optional: absent if there is no such row or the cell is empty |
-| `nummerierung` | column `Nummerierung` of that row, as an integer. It MUST be decimal digits without leading zeros, else error. | optional: as `schwerpunkt` |
+| `nummerierung` | column `Nummerierung` of that row, as an integer. It MUST be decimal digits without leading zeros, else error. | optional: absent if there is no such row or this cell is empty |
 
 Two rows of `practices.csv` with the same `Kürzel` are an error.
 

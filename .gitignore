@@ -10,3 +10,6 @@ __pycache__/
 
 # internal notes for AI tools, never committed
 CLAUDE.md
+
+# working copies of AI agents, never committed
+.claude/
