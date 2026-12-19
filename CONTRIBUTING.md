@@ -41,7 +41,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ```
 
 - **Types:** `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`.
-- **Scopes** (optional): `spec`, `reader`, `producer`, `conformance`, `release`, `ci`, `adr`. New scopes are added here with their first use. Leave the scope out for a
+- **Scopes** (optional): `spec`, `reader`, `producer`, `conformance`, `release`, `ci`, `adr`, `factbook`. New scopes are added here with their first use. Leave the scope out for a
   change that touches the whole repository.
 - **Summary:** imperative mood ("add", not "added"), first word in lower case, no full stop at the end. Aim for
   50 characters, 72 is the hard limit, counting the whole first line.
