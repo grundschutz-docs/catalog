@@ -10,7 +10,7 @@ output is allowed in place and must keep both implementations and the test vecto
 Key words: MUST, MUST NOT and MAY are used as in RFC 2119. Character properties (general category, `White_Space`,
 simple lowercase mapping) are those of **Unicode 17.0.0**; an implementation MUST use tables of that version (Go 1.27
 and Python 3.15 ship them; older Python versions do not). Field names are German where they are names in the
-catalogue (`praktik`, `pflichtgrad`); everything else is English.
+catalog (`praktik`, `pflichtgrad`); everything else is English.
 
 An **error** means: the state is rejected, the implementation writes no fact book for it and exits with a failure.
 A **contradiction** (section 5) is a fact about the BSI data; it is written to the fact book and never stops reading.
@@ -20,20 +20,20 @@ Where this text does not say which of the two applies, it is an error.
 
 The **inputs** are, in [`BSI-Bund/Stand-der-Technik-Bibliothek`](https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek):
 
-- the catalogue `control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json`;
+- the catalog `control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json`;
 - the namespace files in `documentation/namespaces/`: `practices.csv`, `target_object_categories.csv`,
   `basethreats.csv`, `tags.csv`, `documentation_guidelines.csv`, `action_words.csv`.
 
-A **state** is a commit that changes at least one input, read with all inputs as they are at that commit. A catalogue
+A **state** is a commit that changes at least one input, read with all inputs as they are at that commit. A catalog
 commit can come before the namespace files that fit it (on 2026-12-18, `91e640d` added the practices RRM and RBT to
-the catalogue, `6f7bfa3` added them to `practices.csv`); both are states.
+the catalog, `6f7bfa3` added them to `practices.csv`); both are states.
 
 An implementation MUST NOT rely on any other tool having checked the input. Everything this text relies on, it
 checks itself.
 
 ### 1.1 Reading JSON
 
-The catalogue is an error if it is not valid UTF-8, contains an unpaired surrogate escape, a duplicate object key,
+The catalog is an error if it is not valid UTF-8, contains an unpaired surrogate escape, a duplicate object key,
 data after the top-level value, more than 256 nested objects and arrays (the top-level object counts as 1), or more
 than 64 MiB. A byte order mark before the top-level value is an error. Inputs MUST be regular files; a symbolic link
 or any other kind of file is an error (only the file itself is checked, not the directories on its path).
@@ -50,9 +50,9 @@ named below, a duplicate header name, or a file that is not valid UTF-8 is an er
 
 ### 1.3 Elements and their form
 
-The catalogue is a tree: `catalog.groups[]` are **practices**; `groups[]` of a practice are **groups**; `controls[]`
+The catalog is a tree: `catalog.groups[]` are **practices**; `groups[]` of a practice are **groups**; `controls[]`
 of a practice or group are **requirements**; `controls[]` of a requirement are **sub-requirements** (to any depth).
-Any other placement of `groups` or `controls` is an error. A catalogue with no practice is an error: an empty fact
+Any other placement of `groups` or `controls` is an error. A catalog with no practice is an error: an empty fact
 book would look like a valid state.
 
 Every practice, group and requirement has one of two forms, decided **per element** by its `id`:

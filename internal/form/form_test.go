@@ -7,7 +7,7 @@ import (
 	"github.com/grundschutz-docs/catalog/internal/strictjson"
 )
 
-// newForm is a small catalogue in the form used since 2026-12-18.
+// newForm is a small catalog in the form used since 2026-12-18.
 const newForm = `{"catalog":{
   "metadata":{"title":"t","oscal-version":"1.1.3","links":[{"rel":"alternate","href":"#77777777-7777-7777-7777-777777777777"}]},
   "back-matter":{"resources":[{"uuid":"77777777-7777-7777-7777-777777777777","title":"r"}]},
@@ -27,7 +27,7 @@ const newForm = `{"catalog":{
        "parts":[{"name":"statement","prose":"Text.","props":[{"name":"modal_verb","value":"KANN"}]}],"params":[]}
     ]}]}}`
 
-// oldForm is the same catalogue with readable ids, as before 2026-12-18.
+// oldForm is the same catalog with readable ids, as before 2026-12-18.
 var oldForm = strings.NewReplacer(
 	`"id":"_11111111-1111-1111-1111-111111111111"`, `"id":"GC"`,
 	`"id":"_22222222-2222-2222-2222-222222222222"`, `"id":"GC.1"`,

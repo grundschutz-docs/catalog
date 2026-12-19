@@ -109,7 +109,7 @@ func TestInvarianceKeyOrderAndWhiteSpace(t *testing.T) {
 	}
 }
 
-// onlyChanged builds both catalogues and checks that the fact books differ
+// onlyChanged builds both catalogs and checks that the fact books differ
 // exactly by what patch does to the base entries.
 func onlyChanged(t *testing.T, before, after map[string]any, patch func(entries []map[string]any)) {
 	t.Helper()

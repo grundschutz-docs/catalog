@@ -188,9 +188,9 @@ class Element:
 class Catalog:
     def __init__(self, root):
         if not isinstance(root, dict):
-            raise FactbookError("the catalogue is not a JSON object")
+            raise FactbookError("the catalog is not a JSON object")
         if "catalog" not in root or not isinstance(root["catalog"], dict):
-            raise FactbookError("the catalogue has no object \"catalog\"")
+            raise FactbookError("the catalog has no object \"catalog\"")
         catalog = root["catalog"]
         # Section 3.3: links of practices and groups are not read.
         self.allowed = {id(catalog): ("groups",)}
@@ -210,7 +210,7 @@ class Catalog:
             for i, c in enumerate(get_list(p, "controls", pe.where)):
                 self._requirement(c, "%s controls[%d]" % (pe.where, i), pe, None, None)
         if not self.practices:
-            raise FactbookError("the catalogue has no practice")
+            raise FactbookError("the catalog has no practice")
         self._check_placement(root)
 
     def _element(self, kind, obj, where, allowed):

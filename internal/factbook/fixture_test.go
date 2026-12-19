@@ -25,7 +25,7 @@ const (
 
 func p(name, value string) map[string]any { return map[string]any{"name": name, "value": value} }
 
-// fixture is a small catalogue in the kennung form: practice PA with group
+// fixture is a small catalog in the kennung form: practice PA with group
 // PA.1, requirement PA.1.1 (two parameters, a sub-requirement PA.1.1.1) and
 // requirement PA.2 directly below the practice; practice PB without rows in
 // practices.csv.
@@ -128,7 +128,7 @@ func nsBytes(ns map[string]string) map[string][]byte {
 	return out
 }
 
-// build runs Build on a catalogue value and namespace files and fails the
+// build runs Build on a catalog value and namespace files and fails the
 // test on an error.
 func build(t *testing.T, cat map[string]any, ns map[string]string) *Book {
 	t.Helper()

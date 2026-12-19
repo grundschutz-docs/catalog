@@ -25,7 +25,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("factbook", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	catalog := fs.String("catalog", "", "the resolved catalogue `FILE`")
+	catalog := fs.String("catalog", "", "the resolved catalog `FILE`")
 	namespaces := fs.String("namespaces", "", "the namespace `DIR` (documentation/namespaces)")
 	out := fs.String("out", "", "write the fact book to `FILE` instead of stdout")
 	if err := fs.Parse(args); err != nil {

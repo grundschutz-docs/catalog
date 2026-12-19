@@ -71,7 +71,7 @@ func TestNormRejectsNonSpacingMarks(t *testing.T) {
 	}
 }
 
-func TestNormRejectsMarksInCatalogueTexts(t *testing.T) {
+func TestNormRejectsMarksInCatalogTexts(t *testing.T) {
 	c := fixture()
 	req1(c)["title"] = "Pru\u0308fen"
 	buildErr(t, c, namespaces(), "non-spacing mark")
