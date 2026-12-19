@@ -8,18 +8,23 @@
 # namespace files that fit it, as on 2026-12-18). They are taken from git log
 # of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
 #
-# Usage: replay-states.sh <BSI clone> <formguard binary>
+# With a third argument, the fact book reader also reads every state; a state
+# it rejects is a failure, because all of them were accepted by a person.
+#
+# Usage: replay-states.sh <BSI clone> <formguard binary> [<factbook binary>]
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
 
 set -u
 set -f # no globbing: file names from git are taken literally
 bsi="${1:-}"
 guard="${2:-}"
-if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ]; then
-  echo "usage: replay-states.sh <BSI clone> <formguard binary>" >&2
+reader="${3:-}"
+if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ] || { [ -n "$reader" ] && [ ! -x "$reader" ]; }; then
+  echo "usage: replay-states.sh <BSI clone> <formguard binary> [<factbook binary>]" >&2
   exit 2
 fi
 case "$guard" in /*) ;; *) guard="$PWD/$guard" ;; esac
+case "$reader" in /*|'') ;; *) reader="$PWD/$reader" ;; esac
 
 top=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 head=$(cat "$top/conformance/bsi-head") || exit 2
@@ -64,9 +69,21 @@ for c in $states; do
     echo "$c first state"
   fi
   "$guard" accept -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" || exit 2
+  if [ -n "$reader" ]; then
+    if "$reader" -catalog "$dir/cat.json" -namespaces "$dir/ns" -out "$dir/faktenbuch.jsonl" 2> "$dir/reader"; then
+      echo "    fact book: $(grep -o 'fb1:[0-9a-f]*' "$dir/reader")"
+    else
+      echo "replay: the fact book reader rejected $c:" >&2
+      sed 's/^/    /' "$dir/reader" | head -10 >&2
+      reader_failed=1
+    fi
+  fi
 done
 
 status=0
+if [ "${reader_failed:-0}" -eq 1 ]; then
+  status=1
+fi
 if ! diff -u "$top/conformance/states/expected-stops" "$work/stops"; then
   echo "replay: the guard stopped at other commits than expected (above)" >&2
   status=1
@@ -76,5 +93,5 @@ if ! diff -u "$top/conformance/states/accepted-form.json" "$accepted" > "$work/f
   echo "replay: the union of all states differs from conformance/states/accepted-form.json" >&2
   status=1
 fi
-[ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected"
+[ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected${reader:+, every state read into a fact book}"
 exit "$status"

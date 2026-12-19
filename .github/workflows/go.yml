@@ -1,7 +1,9 @@
 name: Go
 
 # Builds and tests the Go code, then replays every BSI state up to
-# conformance/bsi-head through the form guard (scripts/replay-states.sh).
+# conformance/bsi-head through the form guard and the fact book reader
+# (scripts/replay-states.sh). Tests against real data run on every pull
+# request; they are never skipped.
 on:
   pull_request:
   push:
@@ -34,8 +36,10 @@ jobs:
       - name: go test
         run: go test -count=1 ./...
 
-      - name: Build the form guard
-        run: go build -o "$RUNNER_TEMP/formguard" ./cmd/formguard
+      - name: Build the form guard and the fact book reader
+        run: |
+          go build -o "$RUNNER_TEMP/formguard" ./cmd/formguard
+          go build -o "$RUNNER_TEMP/factbook" ./cmd/factbook
 
       - name: Read the pinned BSI commit
         id: bsi
@@ -53,4 +57,4 @@ jobs:
           persist-credentials: false
 
       - name: Replay all BSI states
-        run: sh scripts/replay-states.sh "$GITHUB_WORKSPACE/bsi" "$RUNNER_TEMP/formguard"
+        run: sh scripts/replay-states.sh "$GITHUB_WORKSPACE/bsi" "$RUNNER_TEMP/formguard" "$RUNNER_TEMP/factbook"
