@@ -111,7 +111,7 @@ const maxQuoted = 80
 
 // clip shortens input text for an error message. Messages quote input with
 // %+q, which escapes control characters and everything outside ASCII, so no
-// escape sequence from the data reaches a terminal or a CI log.
+// escape sequence from the data reaches a console or a CI log.
 func clip(s string) string {
 	n := 0
 	for i := range s {
