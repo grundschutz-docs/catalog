@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -95,11 +96,14 @@ func buildFixtureRelease(t *testing.T) (in, out string) {
 	if err := os.WriteFile(filepath.Join(in, "states.tsv"), []byte(commit+" 2026-12-18 "+strings.TrimSpace(string(fb1))+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	notice := filepath.Join(t.TempDir(), "NOTICE")
+	extra := t.TempDir()
+	notice := filepath.Join(extra, "NOTICE")
+	licence := filepath.Join(extra, "CC-BY-SA-4.0.txt")
 	os.WriteFile(notice, []byte("notice\n"), 0o644)
+	os.WriteFile(licence, []byte("licence\n"), 0o644)
 	_, err := Build(in, out, Input{
 		Version: "v0.1.0", Specification: "faktenbuch-v1", RepositoryCommit: strings.Repeat("cd", 20),
-		BSIHead: strings.Repeat("ef", 20), Readers: Readers{Go: "g", Python: "p", Agreed: true}, ExtraFiles: []string{notice},
+		BSIHead: strings.Repeat("ef", 20), Readers: Readers{Go: "g", Python: "p", Agreed: true}, ExtraFiles: []string{notice, licence},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +113,7 @@ func buildFixtureRelease(t *testing.T) (in, out string) {
 
 func TestBuildThenVerify(t *testing.T) {
 	_, out := buildFixtureRelease(t)
-	problems, err := Verify(out, nil)
+	problems, err := Verify(out, nil, Expect{})
 	if err != nil || len(problems) > 0 {
 		t.Fatalf("fresh release: %v %v", err, problems)
 	}
@@ -141,13 +145,34 @@ func TestVerifyFindsTampering(t *testing.T) {
 		},
 		// a valid gzip of the same content with another level: only the checksum of the .gz finds it
 		"gz recompressed": func(d string) { recompress(t, filepath.Join(d, gzName)) },
+		"wrong specification": func(d string) {
+			replaceIn(t, filepath.Join(d, Name), `"specification": "faktenbuch-v1"`, `"specification": "faktenbuch-v9"`)
+		},
+		"other BSI repository": func(d string) {
+			replaceIn(t, filepath.Join(d, Name), `"repository": "https://github.com/BSI-Bund/`, `"repository": "https://evil.example/`)
+		},
+		"repository commit not a commit": func(d string) {
+			replaceIn(t, filepath.Join(d, Name), `"repository_commit": "cdcd`, `"repository_commit": "zz`)
+		},
+		"reader id empty": func(d string) { replaceIn(t, filepath.Join(d, Name), `"python": "p"`, `"python": ""`) },
+		"licence text dropped from manifest and release": func(d string) {
+			os.Remove(filepath.Join(d, "CC-BY-SA-4.0.txt"))
+			dropFile(t, filepath.Join(d, Name), "CC-BY-SA-4.0.txt")
+		},
+		"fact book is a symbolic link": func(d string) {
+			target := filepath.Join(t.TempDir(), "elsewhere.gz")
+			os.Rename(filepath.Join(d, gzName), target)
+			if err := os.Symlink(target, filepath.Join(d, gzName)); err != nil {
+				t.Fatal(err)
+			}
+		},
 	}
 	for name, tamper := range cases {
 		_, out := buildFixtureRelease(t)
 		before, _ := os.ReadFile(filepath.Join(out, Name))
 		tamper(out)
 		after, _ := os.ReadFile(filepath.Join(out, Name))
-		problems, err := Verify(out, nil)
+		problems, err := Verify(out, nil, Expect{})
 		if err == nil && len(problems) == 0 {
 			t.Errorf("%s: not found (manifest changed by the case: %v)", name, !bytes.Equal(before, after))
 		}
@@ -160,12 +185,53 @@ func TestVerifyAgainstVectors(t *testing.T) {
 	data, _ := os.ReadFile("testdata/fixture.jsonl")
 	h := sha256.Sum256(data)
 	good := strings.Repeat("ab", 20) + " " + strings.TrimSpace(string(fb1)) + " " + hex.EncodeToString(h[:]) + "\n"
-	if p, err := Verify(out, strings.NewReader(good)); err != nil || len(p) > 0 {
+	if p, err := Verify(out, strings.NewReader(good), Expect{}); err != nil || len(p) > 0 {
 		t.Fatalf("matching vectors: %v %v", err, p)
 	}
-	bad := strings.Replace(good, "fb1:", "fb1:0", 1)
-	if p, _ := Verify(out, strings.NewReader(bad)); len(p) == 0 {
+	bad := strings.Replace(good, strings.TrimSpace(string(fb1)), "fb1:"+strings.Repeat("1", 64), 1)
+	if p, _ := Verify(out, strings.NewReader(bad), Expect{}); len(p) == 0 {
 		t.Fatal("different vectors not found")
+	}
+}
+
+func TestVerifyExpectations(t *testing.T) {
+	_, out := buildFixtureRelease(t)
+	if p, _ := Verify(out, nil, Expect{Version: "v0.1.0", RepositoryCommit: strings.Repeat("cd", 20), BSIHead: strings.Repeat("ef", 20)}); len(p) > 0 {
+		t.Fatalf("matching expectations: %v", p)
+	}
+	for name, e := range map[string]Expect{
+		"other version":  {Version: "v0.2.0"},
+		"other commit":   {RepositoryCommit: strings.Repeat("ab", 20)},
+		"other BSI head": {BSIHead: strings.Repeat("ab", 20)},
+	} {
+		if p, _ := Verify(out, nil, e); len(p) == 0 {
+			t.Errorf("%s: not found", name)
+		}
+	}
+}
+
+func TestVectorsAreReadStrictly(t *testing.T) {
+	_, out := buildFixtureRelease(t)
+	fb1, _ := os.ReadFile("testdata/fixture.fb1")
+	data, _ := os.ReadFile("testdata/fixture.jsonl")
+	h := sha256.Sum256(data)
+	line := strings.Repeat("ab", 20) + " " + strings.TrimSpace(string(fb1)) + " " + hex.EncodeToString(h[:]) + "\n"
+	for name, vec := range map[string]string{
+		"duplicate line":  line + line,
+		"two fields only": strings.Repeat("ab", 20) + " " + strings.TrimSpace(string(fb1)) + "\n",
+		"empty line":      line + "\n",
+	} {
+		if _, err := Verify(out, strings.NewReader(vec), Expect{}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// a state missing from the vectors, or in another order, is found
+	other := strings.Repeat("12", 20) + " " + strings.TrimSpace(string(fb1)) + " " + hex.EncodeToString(h[:]) + "\n"
+	if p, _ := Verify(out, strings.NewReader(other+line), Expect{}); len(p) == 0 {
+		t.Error("vectors with an extra state: not found")
+	}
+	if p, _ := Verify(out, strings.NewReader(other), Expect{}); len(p) == 0 {
+		t.Error("vectors with another state: not found")
 	}
 }
 
@@ -224,6 +290,27 @@ func recompress(t *testing.T, p string) {
 		t.Fatal("recompressing changed nothing: the case would test nothing")
 	}
 	os.WriteFile(p, b.Bytes(), 0o644)
+}
+
+// dropFile removes one entry from "files" of the manifest.
+func dropFile(t *testing.T, p, name string) {
+	b, _ := os.ReadFile(p)
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	var keep []any
+	for _, f := range m["files"].([]any) {
+		if f.(map[string]any)["name"] != name {
+			keep = append(keep, f)
+		}
+	}
+	if len(keep) == len(m["files"].([]any)) {
+		t.Fatalf("%s not in files: the case would change nothing", name)
+	}
+	m["files"] = keep
+	out, _ := json.MarshalIndent(m, "", "  ")
+	os.WriteFile(p, out, 0o644)
 }
 
 func appendTo(t *testing.T, p, s string) {
