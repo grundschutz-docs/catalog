@@ -34,7 +34,7 @@ the project in public spaces.
 ## Security disclosures
 
 If you discover a potential security vulnerability, please do not open a
-public issue. Contact bruno.deanoz@protonmail.com directly instead.
+public issue. Report it privately as described in [SECURITY.md](SECURITY.md).
 
 ## Enforcement
 

@@ -1,6 +1,6 @@
 # 0001: Zweck und Grenzen
 
-Status: vorgeschlagen, 2026-12-18
+Status: angenommen, 2026-12-19 (vorgeschlagen 2026-12-18)
 
 ## Kontext
 
