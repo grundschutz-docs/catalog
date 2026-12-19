@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-const catalog = `{"catalog":{"groups":[{"id":"PA","title":"Praktik A","props":[{"name":"alt-identifier","value":"a1"}],
-"controls":[{"id":"PA.1","title":"T","props":[{"name":"alt-identifier","value":"c1"}],
+const catalog = `{"catalog":{"groups":[{"id":"PA","title":"Praktik A","props":[{"name":"alt-identifier","value":"a0000000-0000-4000-8000-000000000001"}],
+"controls":[{"id":"PA.1","title":"T","props":[{"name":"alt-identifier","value":"c0000000-0000-4000-8000-000000000001"}],
 "parts":[{"name":"statement","prose":"Etwas MUSS sein."}]}]}]}}`
 
 func writeState(t *testing.T, cat string) (string, string) {
@@ -22,7 +22,7 @@ func writeState(t *testing.T, cat string) (string, string) {
 	}
 	files := map[string]string{
 		"practices.csv":                "K\u00fcrzel,Schwerpunkt,Nummerierung\nPA,M,1\n",
-		"target_object_categories.csv": "Zielobjekt,UUID,ChildOfUUID,Typ,Kategorie\nServer,z1,,,\n",
+		"target_object_categories.csv": "Zielobjekt,UUID,ChildOfUUID,Typ,Kategorie\nServer,e0000000-0000-4000-8000-000000000001,,,\n",
 		"basethreats.csv":              "ID,uuid\n",
 		"tags.csv":                     "Tag\n",
 		"documentation_guidelines.csv": "Begriff\n",
@@ -95,5 +95,36 @@ func TestRunErrors(t *testing.T) {
 	}
 	if code := run([]string{"-catalog", good + ".missing", "-namespaces", gns}, &out, &errb); code != 2 {
 		t.Errorf("missing file: exit %d", code)
+	}
+}
+
+func TestRunOutAtomic(t *testing.T) {
+	cf, ns := writeState(t, catalog)
+	dir := t.TempDir()
+	of := filepath.Join(dir, "faktenbuch.jsonl")
+	var out, errb bytes.Buffer
+	if code := run([]string{"-catalog", cf, "-namespaces", ns, "-out", of}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	info, err := os.Stat(of)
+	if err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("out file: %v %v", info, err)
+	}
+	// The rename fails when -out names a non-empty directory: exit 2, and
+	// the temporary file must be gone.
+	target := filepath.Join(dir, "busy")
+	if err := os.MkdirAll(filepath.Join(target, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"-catalog", cf, "-namespaces", ns, "-out", target}, &out, &errb); code != 2 {
+		t.Errorf("exit %d for an -out that cannot be replaced", code)
+	}
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, " ") != "busy faktenbuch.jsonl" {
+		t.Errorf("files left in the output directory: %q", names)
 	}
 }

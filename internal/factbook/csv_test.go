@@ -83,7 +83,7 @@ func TestNamespaceErrors(t *testing.T) {
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,1\nPA,T,2\n", "two rows with the Kürzel"},
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,01\n", "Nummerierung"},
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,1a\n", "Nummerierung"},
-		{"target_object_categories.csv", "Zielobjekt,Typ,Kategorie,ChildOfUUID,UUID\nA,,,,u1\nB,,,,u1\n", "two rows with the UUID"},
+		{"target_object_categories.csv", "Zielobjekt,Typ,Kategorie,ChildOfUUID,UUID\nA,,,,e0000000-0000-4000-8000-000000000009\nB,,,,e0000000-0000-4000-8000-000000000009\n", "two rows with the UUID"},
 		{"basethreats.csv", "ID,uuid\nG 0.1,x\n\xc3\n", "UTF-8"},
 	}
 	for _, c := range cases {

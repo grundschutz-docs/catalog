@@ -37,7 +37,7 @@ func writeCanonical(b *bytes.Buffer, v any) error {
 		return writeString(b, t)
 	case Number:
 		if !validNumber(string(t)) {
-			return fmt.Errorf("canonical json: %q is not an integer without leading zeros", string(t))
+			return fmt.Errorf("canonical json: %+q is not an integer without leading zeros", string(t))
 		}
 		b.WriteString(string(t))
 	case []any:
@@ -102,7 +102,7 @@ func writeString(b *bytes.Buffer, s string) error {
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size <= 1 {
-			return fmt.Errorf("canonical json: invalid UTF-8 in %q", s)
+			return fmt.Errorf("canonical json: invalid UTF-8 in %+q", s)
 		}
 		i += size
 		switch {

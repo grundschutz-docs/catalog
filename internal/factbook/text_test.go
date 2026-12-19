@@ -185,7 +185,7 @@ func TestSimpleLowercase(t *testing.T) {
 
 func TestSubstituteKey(t *testing.T) {
 	params := []param{{id: "p1", label: "Einer  FRIST"}, {id: "p2", label: "x"}}
-	ids := paramIDs{"p1": 1, "p2": 1}
+	ids := paramIDs{"p1": 0, "p2": 1}
 	got, err := substituteKey("Die\u00a0Stelle MUSS  innerhalb {{ insert: param, p1 }} und {{  Freier\nText }} PR\u00dcFEN. ", params, ids)
 	if err != nil {
 		t.Fatal(err)
@@ -200,8 +200,8 @@ func TestSubstituteKey(t *testing.T) {
 
 func TestSubstituteKeyDistinguishesParameters(t *testing.T) {
 	// GEB.9.1.3 and GEB.9.1.4 differ only in the parameter (ADR 0002).
-	a, _ := substituteKey("x {{ insert: param, p }}", []param{{id: "p", label: "A"}}, paramIDs{"p": 1})
-	b, _ := substituteKey("x {{ insert: param, p }}", []param{{id: "p", label: "B"}}, paramIDs{"p": 1})
+	a, _ := substituteKey("x {{ insert: param, p }}", []param{{id: "p", label: "A"}}, paramIDs{"p": 0})
+	b, _ := substituteKey("x {{ insert: param, p }}", []param{{id: "p", label: "B"}}, paramIDs{"p": 0})
 	if a == b {
 		t.Error("ersatz ignores the label")
 	}

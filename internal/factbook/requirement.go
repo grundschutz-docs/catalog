@@ -52,6 +52,7 @@ func (r *reader) anforderung(e *element) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	byLabel := labelIndex(params)
 
 	// The part statement exactly once; a second part with the same name
 	// (guidance included) is rejected by checkParts (section 1.3).
@@ -151,7 +152,7 @@ func (r *reader) anforderung(e *element) (map[string]any, error) {
 		}
 		positions := []any{}
 		for _, p := range ps {
-			pos, err := bind(p, params, ids)
+			pos, err := bind(p, ids, byLabel)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", where, err)
 			}
@@ -221,11 +222,11 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 			// Section 1.3: a parameter without id is an error.
 			return nil, nil, fmt.Errorf("%s: parameter without id", at)
 		}
-		if ids[id] > 0 {
+		if _, dup := ids[id]; dup {
 			// Section 1.3: two parameters with the same id are an error.
-			return nil, nil, fmt.Errorf("%s: two parameters with the id %q", at, id)
+			return nil, nil, fmt.Errorf("%s: two parameters with the id %+q", at, clip(id))
 		}
-		ids[id]++
+		ids[id] = i
 		label, ok, err := getString(p, "label", at)
 		if err != nil {
 			return nil, nil, err
@@ -258,6 +259,9 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 			return nil, nil, err
 		}
 		if ok {
+			if !isUUID(alt) {
+				return nil, nil, fmt.Errorf("%s: alt-identifier %+q is not a UUID in lowercase form", at, clip(alt))
+			}
 			o["alt"] = alt
 		}
 		out = append(out, o)
@@ -268,29 +272,37 @@ func (r *reader) params(e *element, entry map[string]any) ([]param, paramIDs, er
 
 // bind returns the 0-based position of the parameter a placeholder names, or
 // -1 if a label placeholder names none (section 4.2, 3.3 bindung).
-func bind(p placeholder, params []param, ids paramIDs) (int, error) {
+// ids maps a parameter id to its position, byLabel norm(label) to the
+// positions with that label; both are built once per element, so binding
+// costs no scan over the parameters.
+func bind(p placeholder, ids paramIDs, byLabel map[string][]int) (int, error) {
 	if p.kind == kindInsert {
-		for i, q := range params {
-			if q.id == p.value {
-				return i, nil // scanPlaceholders has made sure it is the only one
-			}
+		pos, ok := ids[p.value]
+		if !ok {
+			return 0, fmt.Errorf("internal: insert placeholder %+q without parameter", clip(p.value))
 		}
-		return 0, fmt.Errorf("internal: insert placeholder %q without parameter", p.value)
+		return pos, nil
 	}
 	n, err := norm(p.value, ids)
 	if err != nil {
 		return 0, err
 	}
-	found := -1
-	for i, q := range params {
-		if q.normLabel == n {
-			if found >= 0 {
-				return 0, fmt.Errorf("label placeholder {{%s}} names more than one parameter", p.value)
-			}
-			found = i
-		}
+	switch found := byLabel[n]; len(found) {
+	case 0:
+		return -1, nil
+	case 1:
+		return found[0], nil
 	}
-	return found, nil
+	return 0, fmt.Errorf("label placeholder %+q names more than one parameter", clip("{{"+p.value+"}}"))
+}
+
+// labelIndex maps norm(label) to the positions of the parameters.
+func labelIndex(params []param) map[string][]int {
+	idx := map[string][]int{}
+	for i, p := range params {
+		idx[p.normLabel] = append(idx[p.normLabel], i)
+	}
+	return idx
 }
 
 // statementText is the prose of the part statement followed, for every part
@@ -348,20 +360,13 @@ func substituteKey(stmtText string, params []param, ids paramIDs) (string, error
 	if err != nil {
 		return "", err
 	}
-	var bindErr error
 	s := replacePlaceholders(stmtText, ps, func(p placeholder) string {
 		if p.kind == kindLabel {
 			return "{{" + trimSpace(p.value) + "}}"
 		}
-		pos, err := bind(p, params, ids)
-		if err != nil {
-			bindErr = err
-		}
-		return "{{" + params[pos].label + "}}"
+		// scanPlaceholders has made sure the id names a parameter.
+		return "{{" + params[ids[p.value]].label + "}}"
 	})
-	if bindErr != nil {
-		return "", bindErr
-	}
 	return sha256hex(collapseSpace(simpleLower(s))), nil
 }
 
@@ -381,7 +386,7 @@ func (r *reader) links(e *element, entry map[string]any) error {
 		}
 		set, ok := sets[rel]
 		if !ok {
-			return fmt.Errorf("%s: link with rel %q, only required and related are allowed", at, rel)
+			return fmt.Errorf("%s: link with rel %+q, only required and related are allowed", at, clip(rel))
 		}
 		href, _, err := getString(l, "href", at)
 		if err != nil {
@@ -389,7 +394,7 @@ func (r *reader) links(e *element, entry map[string]any) error {
 		}
 		target, ok := r.byID[strings.TrimPrefix(href, "#")]
 		if !strings.HasPrefix(href, "#") || !ok {
-			return fmt.Errorf("%s: href %q names no element", at, href)
+			return fmt.Errorf("%s: href %+q names no element", at, clip(href))
 		}
 		set[target.uuid] = true
 	}
@@ -430,7 +435,7 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 		t := r.tables[l.file]
 		var vals []string
 		for _, n := range norms {
-			row, err := t.lookup(l.column, n)
+			row, err := t.lookup(l.column, n, true)
 			if err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
@@ -441,7 +446,11 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 			if l.result == "" {
 				vals = append(vals, sha256hex(n))
 			} else {
-				vals = append(vals, t.cell(row, l.result))
+				u, err := readUUID(t, row, l.result)
+				if err != nil {
+					return err
+				}
+				vals = append(vals, u)
 			}
 		}
 		sort.Strings(vals)
@@ -462,14 +471,18 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 			return fmt.Errorf("%s, prop action_word: %w", e.where, err)
 		}
 		t := r.tables["action_words.csv"]
-		row, err := t.lookup("Infinitiv", n)
+		row, err := t.lookup("Infinitiv", n, false)
 		if err != nil {
 			return fmt.Errorf("%s, prop action_word: %w", e.where, err)
 		}
 		if row < 0 {
 			addCode(entry, "unbekannt:handlungswort:"+sha256hex(n))
 		} else {
-			entry["handlungswort"] = t.cell(row, "UUID")
+			u, err := readUUID(t, row, "UUID")
+			if err != nil {
+				return err
+			}
+			entry["handlungswort"] = u
 		}
 	}
 	return nil
