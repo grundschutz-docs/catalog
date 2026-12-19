@@ -261,12 +261,26 @@ func checkPartProps(parts []object, where string) error {
 	return nil
 }
 
-// checkPlacement rejects a groups or controls key in any object that is not
-// the catalog or an element (section 1.3), even if its list is empty. The
-// wrong keys on the catalog and on elements are rejected by walk.
+// checkPlacement rejects a prop value that is not a string anywhere in the
+// document, and a groups or controls key in any object that is not the
+// catalog or an element (section 1.3), even if its list is empty. The wrong
+// keys on the catalog and on elements are rejected by walk.
 func (r *reader) checkPlacement(v any, path string) error {
 	switch t := v.(type) {
 	case object:
+		// Section 1.3: every prop value in the whole document is a string,
+		// metadata included.
+		if ps, ok := t["props"].([]any); ok {
+			for i, x := range ps {
+				if po, ok := x.(object); ok {
+					if v, ok := po["value"]; ok {
+						if _, ok := v.(string); !ok {
+							return fmt.Errorf("%s[\"props\"][%d]: \"value\" is not a string", path, i)
+						}
+					}
+				}
+			}
+		}
 		if !r.treeObject(t) {
 			for _, k := range []string{"groups", "controls"} {
 				if _, ok := t[k]; ok {
