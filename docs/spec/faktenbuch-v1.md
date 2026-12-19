@@ -72,7 +72,8 @@ elements with the same `id`; two entries of the same kind with the same key (sec
 than once on one element, part or parameter, or a part name that occurs more than once on one element (measured:
 never in any state up to `6d4a2b8`); a parameter without `id` or without `label`; two parameters of one element with
 the same `id`; a parameter `label` that contains `{{`; a prop whose `value` is not a string, whether this text reads
-the prop or not. A `groups` or `controls` key in any other place is an error even if its list is empty.
+the prop or not, anywhere in the document (metadata included). These rules for parameters hold for the parameters of
+every element, practices and groups included. A `groups` or `controls` key in any other place is an error even if its list is empty.
 
 Source: `documentation/datamodel/OSCAL-Felder-BSI.md`, rows `id`, `label`, `alt-identifier`. The old form is the
 "Bestand" the same document mentions. Measured: every element of every state up to `6d4a2b8` has one of the two
@@ -208,10 +209,11 @@ every `,`, and each item is trimmed of white space (section 4.3). An empty item 
 an error, because splitting could never match it (measured: no such cell in any state).
 
 An item is **looked up** by comparing `norm(item)` with `norm(cell)` of the named column; more than one matching row is
-an error. An empty `action_word` is looked up as the empty string, matches no row and becomes a contradiction.
+an error. An `action_word` that is empty after `norm` (white space only included) matches no row, because no lookup cell may be
+empty, and becomes a contradiction.
 
 Every row of a namespace file is checked, whether a lookup hits it or not. In each column this text looks up in, no two
-cells may have the same `norm`. Each column this text reads as a UUID MUST hold UUIDs (section 1.3), and in the columns
+cells may have the same `norm`, and no cell may be empty after `norm`; `Kürzel` counts as such a column. Each column this text reads as a UUID MUST hold UUIDs (section 1.3), and in the columns
 `UUID` and `uuid` that this text reads no UUID may occur twice (`ChildOfUUID` repeats by nature; the column `UUID` of
 `practices.csv` is not read). The rule for `Nummerierung` (section 3.1) also applies to every row. Measured: no state
 breaks these rules. An item that matches no row is left out and recorded as the contradiction
