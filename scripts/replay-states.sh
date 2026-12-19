@@ -9,9 +9,12 @@
 # of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
 #
 # With a third argument, the fact book reader also reads every state; a state
-# it rejects is a failure, because all of them were accepted by a person.
+# it rejects is a failure, because all of them were accepted by a person. Its
+# fb1 and the SHA-256 of each fact book must match conformance/states/factbook-vectors.
+# With a fourth argument, a second, independent reader reads every state as well,
+# and both fact books must be byte-identical.
 #
-# Usage: replay-states.sh <BSI clone> <formguard binary> [<factbook binary>]
+# Usage: replay-states.sh <BSI clone> <formguard binary> [<factbook reader> [<second reader>]]
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
 
 set -u
@@ -19,12 +22,14 @@ set -f # no globbing: file names from git are taken literally
 bsi="${1:-}"
 guard="${2:-}"
 reader="${3:-}"
-if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ] || { [ -n "$reader" ] && [ ! -x "$reader" ]; }; then
-  echo "usage: replay-states.sh <BSI clone> <formguard binary> [<factbook binary>]" >&2
+reader2="${4:-}"
+if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ] || { [ -n "$reader" ] && [ ! -x "$reader" ]; } || { [ -n "$reader2" ] && { [ -z "$reader" ] || [ ! -x "$reader2" ]; }; }; then
+  echo "usage: replay-states.sh <BSI clone> <formguard binary> [<factbook reader> [<second reader>]]" >&2
   exit 2
 fi
 case "$guard" in /*) ;; *) guard="$PWD/$guard" ;; esac
 case "$reader" in /*|'') ;; *) reader="$PWD/$reader" ;; esac
+case "$reader2" in /*|'') ;; *) reader2="$PWD/$reader2" ;; esac
 
 top=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 head=$(cat "$top/conformance/bsi-head") || exit 2
@@ -42,6 +47,7 @@ work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
 accepted="$work/accepted.json"
 : > "$work/stops"
+: > "$work/vectors"
 
 # --full-history: no state may be dropped by history simplification at merges.
 states=$(git -C "$bsi" log --full-history --no-merges --format=%H --reverse "$head" -- "$catalog" "$namespaces")
@@ -71,7 +77,21 @@ for c in $states; do
   "$guard" accept -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" || exit 2
   if [ -n "$reader" ]; then
     if "$reader" -catalog "$dir/cat.json" -namespaces "$dir/ns" -out "$dir/faktenbuch.jsonl" 2> "$dir/reader"; then
-      echo "    fact book: $(grep -o 'fb1:[0-9a-f]*' "$dir/reader")"
+      fb1=$(grep -o 'fb1:[0-9a-f]*' "$dir/reader")
+      sum=$(sha256sum "$dir/faktenbuch.jsonl" 2>/dev/null || shasum -a 256 "$dir/faktenbuch.jsonl")
+      echo "$c $fb1 ${sum%% *}" >> "$work/vectors"
+      echo "    fact book: $fb1"
+      if [ -n "$reader2" ]; then
+        if "$reader2" -catalog "$dir/cat.json" -namespaces "$dir/ns" -out "$dir/faktenbuch2.jsonl" 2> "$dir/reader2" \
+          && cmp -s "$dir/faktenbuch.jsonl" "$dir/faktenbuch2.jsonl"; then
+          echo "    second reader: byte-identical"
+        else
+          echo "replay: the second reader differs from the first or rejected $c:" >&2
+          sed 's/^/    /' "$dir/reader2" | head -5 >&2
+          cmp "$dir/faktenbuch.jsonl" "$dir/faktenbuch2.jsonl" 2>&1 | head -1 >&2
+          reader_failed=1
+        fi
+      fi
     else
       echo "replay: the fact book reader rejected $c:" >&2
       sed 's/^/    /' "$dir/reader" | head -10 >&2
@@ -84,6 +104,10 @@ status=0
 if [ "${reader_failed:-0}" -eq 1 ]; then
   status=1
 fi
+if [ -n "$reader" ] && ! diff -u "$top/conformance/states/factbook-vectors" "$work/vectors"; then
+  echo "replay: fb1 or fact book checksums differ from conformance/states/factbook-vectors" >&2
+  status=1
+fi
 if ! diff -u "$top/conformance/states/expected-stops" "$work/stops"; then
   echo "replay: the guard stopped at other commits than expected (above)" >&2
   status=1
@@ -93,5 +117,5 @@ if ! diff -u "$top/conformance/states/accepted-form.json" "$accepted" > "$work/f
   echo "replay: the union of all states differs from conformance/states/accepted-form.json" >&2
   status=1
 fi
-[ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected${reader:+, every state read into a fact book}"
+[ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected${reader:+, every state read into a fact book${reader2:+ by two readers, byte-identical}}"
 exit "$status"

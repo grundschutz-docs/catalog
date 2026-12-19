@@ -16,7 +16,12 @@ go vet ./... && go test ./...
 go build -o formguard ./cmd/formguard && go build -o factbook ./cmd/factbook
 # replay every BSI state through the form guard and the fact book reader;
 # needs a full clone of https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek
-sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook
+sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook python/factbook-py
+
+# Python reader (Python 3.15, standard library only)
+PYTHONPATH=python python3.15 -m unittest discover -s python/tests
+# differential test: <state dir> holds catalog.json and ns/ (the namespace files)
+python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook python/factbook-py
 ```
 
 ## Rules of this repository
