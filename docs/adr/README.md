@@ -11,4 +11,4 @@ Kommentare, Commit-Nachrichten, die Spezifikation und die übrigen Dateien des R
 |---|---|---|
 | [0001](0001-zweck-und-grenzen.md) | Zweck und Grenzen | angenommen |
 | [0002](0002-faktenbuch-v1.md) | Faktenbuch v1: was ein Fakt ist | angenommen |
-| [0003](0003-releases.md) | Releases | vorgeschlagen |
+| [0003](0003-releases.md) | Releases | angenommen |
