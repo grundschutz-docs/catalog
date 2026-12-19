@@ -17,10 +17,13 @@ What exists:
   required field is missing or a reference does not resolve. Every pull request replays all past BSI states through
   it (`scripts/replay-states.sh`); a state is every BSI commit that changes the catalogue or a namespace file.
 - **The specification of the fact book**, as a draft: [`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md).
+- **A first fact book reader** (`cmd/factbook`), written from the specification alone. Every pull request reads all
+  past BSI states with it. A second, independent reader in another language follows; only when both agree byte for
+  byte do the values become binding.
 
 ## What it is going to contain
 
-- **A fact book per BSI state:** one line per practice, group, requirement and target object, with facts and
+- **A fact book per BSI state** from two readers: one line per practice, group, requirement and target object, with facts and
   checksums instead of the wording. It is produced twice, by two independent readers in two languages that share no
   code, and both results must match byte for byte.
 - **Test vectors** for the specification, added once two implementations agree on them.
