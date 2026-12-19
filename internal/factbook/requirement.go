@@ -435,7 +435,7 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 		t := r.tables[l.file]
 		var vals []string
 		for _, n := range norms {
-			row, err := t.lookup(l.column, n, true)
+			row, err := t.lookup(l.column, n)
 			if err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
@@ -471,9 +471,13 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 			return fmt.Errorf("%s, prop action_word: %w", e.where, err)
 		}
 		t := r.tables["action_words.csv"]
-		row, err := t.lookup("Infinitiv", n, false)
-		if err != nil {
-			return fmt.Errorf("%s, prop action_word: %w", e.where, err)
+		row := -1
+		// Section 4.1: an empty action_word is looked up as the empty
+		// string and matches no row, not even a row with an empty cell.
+		if n != "" {
+			if row, err = t.lookup("Infinitiv", n); err != nil {
+				return fmt.Errorf("%s, prop action_word: %w", e.where, err)
+			}
 		}
 		if row < 0 {
 			addCode(entry, "unbekannt:handlungswort:"+sha256hex(n))

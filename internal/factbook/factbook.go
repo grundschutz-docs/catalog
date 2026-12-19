@@ -141,7 +141,7 @@ func Build(catalog []byte, namespaces map[string][]byte) (*Book, error) {
 		}
 		tables[n] = t
 	}
-	kuerzel, err := kuerzelIndex(tables["practices.csv"])
+	kuerzel, err := checkNamespaces(tables)
 	if err != nil {
 		return nil, err
 	}
