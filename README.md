@@ -1,3 +1,10 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/banner-dark.png">
+  <img alt="grundschutz-docs/catalog: read it, check it twice, prove it, build on it. Every BSI state passes a form guard and two independent readers, in Go and Python, that must agree byte for byte; releases carry a fingerprint and an attestation." src=".github/images/banner-light.png">
+</picture>
+
+<sub>The banner is an illustration, not a screenshot.</sub>
+
 # catalog
 
 A checked, versioned data foundation built from the Grundschutz++ catalogue of the German Federal Office for
