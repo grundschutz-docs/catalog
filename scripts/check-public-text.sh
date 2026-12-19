@@ -11,7 +11,9 @@
 #                   and would report every file as clean.
 #   extra files     further text to check, for example a pull request title and body
 #
-# Checks every tracked file (git grep) and the extra files. Prints only file names and
+# Checks every tracked file, every untracked file that is not ignored (git grep
+# --untracked: a new file is checked before git add, not only after), and the
+# extra files. Prints only file names and
 # line numbers, never the matching text, so the log does not repeat the terms.
 # Exit codes: 0 clean, 1 match found, 2 usage error.
 
@@ -29,8 +31,9 @@ cd "$top" || exit 2
 out=$(mktemp) || exit 2
 trap 'rm -f "$out"' EXIT
 
-# Tracked files. -I skips binary files, -h would drop the names, so it is not used.
-git grep -nIiP -f "$patterns" > "$out"
+# Tracked and untracked, not ignored files. -I skips binary files, -h would drop the
+# names, so it is not used.
+git grep --untracked -nIiP -f "$patterns" > "$out"
 [ $? -le 1 ] || { echo "check-public-text: git grep failed" >&2; exit 2; }
 
 # Extra files may lie outside the clone (CI writes them to $RUNNER_TEMP), so each is
