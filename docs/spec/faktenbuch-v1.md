@@ -212,7 +212,9 @@ an error. An empty `action_word` is looked up as the empty string, matches no ro
 
 Every row of a namespace file is checked, whether a lookup hits it or not. In each column this text looks up in, no two
 cells may have the same `norm`. Each column this text reads as a UUID MUST hold UUIDs (section 1.3), and in the columns
-`UUID` and `uuid` no UUID may occur twice (`ChildOfUUID` repeats by nature). Measured: no state breaks these rules. An item that matches no row is left out and recorded as the contradiction
+`UUID` and `uuid` that this text reads no UUID may occur twice (`ChildOfUUID` repeats by nature; the column `UUID` of
+`practices.csv` is not read). The rule for `Nummerierung` (section 3.1) also applies to every row. Measured: no state
+breaks these rules. An item that matches no row is left out and recorded as the contradiction
 `unbekannt:<field>:<sha256(norm(item))>`, where `<field>` is the field name of section 3.3. The same holds for
 `handlungswort`. The written list is sorted by bytes and written even if every item was left out.
 
