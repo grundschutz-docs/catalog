@@ -145,7 +145,7 @@ type lookupIndex map[string]int
 
 // buildIndex reads every cell of a lookup column (section 4.1): each cell is
 // passed through norm, and two cells with the same norm are an error, whether
-// a lookup hits them or not. For a list lookup (list true; not Infinitiv), a
+// a lookup hits them or not, and so is a cell that is empty after norm. For a list lookup (list true; not Infinitiv), a
 // cell that contains a comma is an error, as splitting could never match it.
 func (t *table) buildIndex(column string, list bool) error {
 	idx := lookupIndex{}
@@ -158,6 +158,9 @@ func (t *table) buildIndex(column string, list bool) error {
 		c, err := norm(cell, nil)
 		if err != nil {
 			return fmt.Errorf("%s, row %d, column %s: %w", t.file, r+2, column, err)
+		}
+		if c == "" {
+			return fmt.Errorf("%s, row %d, column %s: the cell is empty after norm", t.file, r+2, column)
 		}
 		if first, dup := idx[c]; dup {
 			return fmt.Errorf("%s, column %s: rows %d and %d have the same norm %+q", t.file, column, first+2, r+2, clip(c))
@@ -205,6 +208,11 @@ func checkNamespaces(tables map[string]*table) (map[string]int, error) {
 		}
 	}
 	if err := tables["action_words.csv"].buildIndex("Infinitiv", false); err != nil {
+		return nil, err
+	}
+	// Kürzel counts as a lookup column (section 4.1), although a practice
+	// finds its row by bytes (section 3.1).
+	if err := tables["practices.csv"].buildIndex("K\u00fcrzel", false); err != nil {
 		return nil, err
 	}
 	for _, c := range uuidColumns {

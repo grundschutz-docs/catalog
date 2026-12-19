@@ -472,8 +472,8 @@ func (r *reader) lookups(e *element, entry map[string]any, stmtProps props, ids 
 		}
 		t := r.tables["action_words.csv"]
 		row := -1
-		// Section 4.1: an empty action_word is looked up as the empty
-		// string and matches no row, not even a row with an empty cell.
+		// Section 4.1: an action_word that is empty after norm matches no
+		// row (no lookup cell is empty after norm).
 		if n != "" {
 			if row, err = t.lookup("Infinitiv", n); err != nil {
 				return fmt.Errorf("%s, prop action_word: %w", e.where, err)

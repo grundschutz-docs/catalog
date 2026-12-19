@@ -80,7 +80,7 @@ func TestNamespaceErrors(t *testing.T) {
 	}{
 		{"tags.csv", "Schlagwort,Bedeutung\n", "missing column"},
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung,Schwerpunkt\n", "duplicate header"},
-		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,1\nPA,T,2\n", "two rows with the Kürzel"},
+		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,1\nPA,T,2\n", "same norm"},
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,01\n", "Nummerierung"},
 		{"practices.csv", "Kürzel,Schwerpunkt,Nummerierung\nPA,M,1a\n", "Nummerierung"},
 		{"target_object_categories.csv", "Zielobjekt,Typ,Kategorie,ChildOfUUID,UUID\nA,,,,e0000000-0000-4000-8000-000000000009\nB,,,,e0000000-0000-4000-8000-000000000009\n", "two rows with the UUID"},
@@ -126,5 +126,39 @@ func TestNummerierungEveryRow(t *testing.T) {
 	}
 	ns := namespaces()
 	ns["practices.csv"] += "PZ,Praktik Z,Technisch,\nPY,Praktik Y,Technisch,0\n"
+	build(t, fixture(), ns)
+}
+
+func TestLookupColumnNoEmptyCell(t *testing.T) {
+	// Section 4.1: no cell of a lookup column is empty after norm.
+	for _, tc := range []struct{ file, add string }{
+		{"action_words.csv", "," + uP1 + "\n"},
+		{"action_words.csv", " \u00a0," + uP1 + "\n"},
+		{"tags.csv", ",c\n"},
+		{"basethreats.csv", " ,Leer," + uP1 + "\n"},
+		{"documentation_guidelines.csv", "\"\",leer\n"},
+		{"target_object_categories.csv", ",,,,," + uP1 + "\n"},
+		{"practices.csv", ",Praktik leer,,\n"},
+	} {
+		ns := namespaces()
+		ns[tc.file] += tc.add
+		buildErr(t, fixture(), ns, "empty after norm")
+	}
+	// Counter-check: empty cells in columns that are not looked up.
+	ns := namespaces()
+	ns["tags.csv"] += "Tag C,\n"
+	build(t, fixture(), ns)
+}
+
+func TestKuerzelNormUnique(t *testing.T) {
+	// Section 4.1: Kürzel counts as a lookup column; "PA" and "PA " clash.
+	for _, add := range []string{"PA ,Praktik,,\n", " PX,Praktik,,\n", "P X,Praktik,,\nP\u00a0X,Praktik,,\n"} {
+		ns := namespaces()
+		ns["practices.csv"] += add
+		buildErr(t, fixture(), ns, "same norm")
+	}
+	// Counter-check: different Kürzel after norm.
+	ns := namespaces()
+	ns["practices.csv"] += "PY,Praktik Y,,\n"
 	build(t, fixture(), ns)
 }

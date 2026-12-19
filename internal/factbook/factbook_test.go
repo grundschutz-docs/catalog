@@ -716,11 +716,10 @@ func TestLinksOfPracticesAndGroupsAreNotRead(t *testing.T) {
 }
 
 func TestEmptyActionWordIsAContradiction(t *testing.T) {
-	// Section 4.1: an empty action_word matches no row, even a row whose
-	// Infinitiv is empty, and becomes a contradiction.
+	// Section 4.1: an action_word that is empty after norm (white space
+	// only included) matches no row and becomes a contradiction.
 	ns := namespaces()
-	ns["action_words.csv"] += "," + uP1 + "\n"
-	for _, v := range []string{"", "  "} {
+	for _, v := range []string{"", "  ", "\u00a0\n"} {
 		c := fixture()
 		setProp(statementOf(req1(c)), "action_word", v)
 		e := entry(t, build(t, c, ns), "anforderung", uR1)
@@ -747,4 +746,32 @@ func TestByteOrderMarkBeforeJSON(t *testing.T) {
 			t.Errorf("byte order mark %+q accepted", prefix)
 		}
 	}
+}
+
+func TestPropValueStringEverywhere(t *testing.T) {
+	// Section 1.3: every prop value anywhere in the document is a string,
+	// metadata included.
+	for name, mut := range map[string]func(c map[string]any){
+		"metadata": func(c map[string]any) {
+			catalogOf(c)["metadata"] = map[string]any{"props": []any{map[string]any{"name": "x", "value": json.Number("1")}}}
+		},
+		"back-matter": func(c map[string]any) {
+			catalogOf(c)["back-matter"] = map[string]any{"resources": []any{map[string]any{
+				"props": []any{map[string]any{"name": "x", "value": nil}}}}}
+		},
+		"link": func(c map[string]any) {
+			req2(c)["links"] = []any{map[string]any{"href": "#PA.1.1", "rel": "related",
+				"props": []any{map[string]any{"name": "x", "value": map[string]any{}}}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := fixture()
+			mut(c)
+			buildErr(t, c, namespaces(), "is not a string")
+		})
+	}
+	// Counter-check: string values in metadata are no error.
+	c := fixture()
+	catalogOf(c)["metadata"] = map[string]any{"props": []any{p("x", "1")}}
+	build(t, c, namespaces())
 }
