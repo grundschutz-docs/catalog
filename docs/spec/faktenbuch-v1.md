@@ -313,5 +313,10 @@ label placeholder that named no parameter before.
 
 ## 8. Test vectors
 
-`tests/vectors/` will hold, per BSI state, the fact book and its `fb1`. They are added when two independent
-implementations agree on them; until then this section is empty.
+`conformance/states/factbook-vectors` holds, for every BSI state up to `conformance/bsi-head`, the commit, `fb1` and
+the SHA-256 of the whole fact book. Two independent implementations (Go in `internal/factbook`, Python in
+`python/factbook`) produce these values byte for byte; every pull request checks both against them. The fact books
+themselves are not stored: they can be rebuilt from the BSI repository.
+
+`scripts/differential.py` runs implementations on edge cases built from a real state, each with its expected verdict
+(accept or reject), so that two implementations that are wrong in the same way are caught as well.

@@ -17,18 +17,15 @@ What exists:
   required field is missing or a reference does not resolve. Every pull request replays all past BSI states through
   it (`scripts/replay-states.sh`); a state is every BSI commit that changes the catalogue or a namespace file.
 - **The specification of the fact book**, as a draft: [`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md).
-- **A first fact book reader** (`cmd/factbook`), written from the specification alone. Every pull request reads all
-  past BSI states with it. A second, independent reader in another language follows; only when both agree byte for
-  byte do the values become binding.
+- **Two fact book readers**, written independently from the specification alone: Go (`cmd/factbook`) and Python 3.15
+  (`python/factbook`). Every pull request reads all past BSI states with both; their fact books must be byte-identical
+  and match the test vectors in `conformance/states/factbook-vectors`. A differential test runs both on 48 edge cases.
 
 ## What it is going to contain
 
-- **A fact book per BSI state** from two readers: one line per practice, group, requirement and target object, with facts and
-  checksums instead of the wording. It is produced twice, by two independent readers in two languages that share no
-  code, and both results must match byte for byte.
-- **Test vectors** for the specification, added once two implementations agree on them.
-- **All past BSI states as a regression suite** for the fact book, as the form guard has today.
-- **Releases** with a manifest, checksums and provenance back to the BSI commit.
+- **Releases** of the fact book per BSI state, with a manifest, checksums and provenance back to the BSI commit, so
+  that tools can use the data without reading the BSI format.
+- **A second implementation of the form guard**, as the fact book has today.
 
 ## Licence
 
