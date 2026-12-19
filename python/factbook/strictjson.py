@@ -157,8 +157,8 @@ class _Parser:
 
 def loads(text):
     """Parse text (a str already decoded from UTF-8) strictly."""
-    # SPEC-QUESTION: section 1.1 does not mention a byte order mark. U+FEFF is
-    # not JSON white space (RFC 8259 section 2), so a leading BOM is an error.
+    # Section 1.1: a byte order mark before the top-level value is an error;
+    # U+FEFF is not JSON white space, so the grammar rejects it.
     p = _Parser(text)
     i = p.ws(0)
     val, i = p.value(i, 0)

@@ -7,9 +7,8 @@ from .errors import FactbookError, q
 
 MAX_CSV_BYTES = 16 * 1024 * 1024
 
-# SPEC-QUESTION: RFC 4180 TEXTDATA allows only printable ASCII. Section 1.2
-# also says UTF-8, so the reader allows every code point in an unquoted field
-# except ',', '"', CR and LF.
+# Section 1.2: a field may hold any character except the delimiter, the quote
+# and line ends outside quotes (the ASCII restriction of RFC 4180 does not apply).
 _UNQUOTED = re.compile(r'[^,"\r\n]*')
 
 

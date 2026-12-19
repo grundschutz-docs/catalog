@@ -102,13 +102,13 @@ def props_map(obj, where):
         name = get_str(p, "name", where + " prop", True)
         if name in out:
             raise FactbookError("%s: prop %s occurs more than once" % (where, q(name)))
+        # Section 1.3: every prop value must be a string, read or not.
+        get_str(p, "value", "%s prop %s" % (where, q(name)), True)
         out[name] = p
     return out
 
 
 def prop_value(props, name, where):
-    # SPEC-QUESTION: the type of a prop "value" is checked only for props this
-    # reader reads; an unread prop with a non-string value is accepted.
     p = props.get(name)
     if p is None:
         return None
@@ -170,6 +170,8 @@ class Element:
             pwhere = self.where + " parameter %d" % k
             pid = get_str(p, "id", pwhere, True)
             label = get_str(p, "label", pwhere, True)
+            if "{{" in label:
+                raise FactbookError("%s: label contains '{{': %s" % (pwhere, q(label)))
             pprops = props_map(p, pwhere)
             palt = prop_value(pprops, "alt-identifier", pwhere)
             if palt is not None:
@@ -190,9 +192,7 @@ class Catalog:
         if "catalog" not in root or not isinstance(root["catalog"], dict):
             raise FactbookError("the catalogue has no object \"catalog\"")
         catalog = root["catalog"]
-        # SPEC-QUESTION: a catalogue without "groups" is read as zero practices,
-        # not as an error. Links of practices and groups are not read (section
-        # 3.3 only defines links of requirements).
+        # Section 3.3: links of practices and groups are not read.
         self.allowed = {id(catalog): ("groups",)}
         self.practices = []
         self.groups = []
@@ -209,6 +209,8 @@ class Catalog:
                     self._requirement(c, "%s controls[%d]" % (ge.where, i), pe, ge, None)
             for i, c in enumerate(get_list(p, "controls", pe.where)):
                 self._requirement(c, "%s controls[%d]" % (pe.where, i), pe, None, None)
+        if not self.practices:
+            raise FactbookError("the catalogue has no practice")
         self._check_placement(root)
 
     def _element(self, kind, obj, where, allowed):
@@ -250,12 +252,8 @@ class Lookup:
     """norm(cell) -> row numbers of one column (section 4.1)."""
 
     def __init__(self, table, column, list_column):
-        # SPEC-QUESTION: every cell of a lookup column is checked eagerly (Mn,
-        # placeholders, comma), even if no item is ever looked up in it. Two
-        # rows with the same norm are an error only when an item matches them
-        # ("more than one matching row"), and the output columns UUID/uuid of
-        # action_words.csv and basethreats.csv are checked only for matched
-        # rows ("where section 3 reads them").
+        # Section 4.1: every row is checked whether a lookup hits it or not
+        # (Mn, placeholders, comma for list lookups, no two equal norms).
         self.table = table
         self.index = {}
         for row, cell in enumerate(table.column(column)):
@@ -263,7 +261,12 @@ class Lookup:
                 raise FactbookError(
                     "%s column %s: a cell contains a comma: %s" % (q(table.name), q(column), q(cell))
                 )
-            self.index.setdefault(norm(cell, None), []).append(row)
+            n = norm(cell, None)
+            if n in self.index:
+                raise FactbookError(
+                    "%s column %s: two cells with the same norm: %s" % (q(table.name), q(column), q(n))
+                )
+            self.index[n] = [row]
 
     def find(self, item_norm, field):
         rows = self.index.get(item_norm, [])
@@ -288,14 +291,36 @@ class Namespaces:
             if k in self.practice_rows:
                 raise FactbookError("practices.csv: two rows with the Kürzel %s" % q(k))
             self.practice_rows[k] = row
+        # SPEC-QUESTION: "Every row of a namespace file is checked" is read to
+        # cover the Nummerierung rule of section 3.1 too: a non-empty cell
+        # that is not a decimal number is an error even in a row no practice
+        # names.
+        for num in prac.column("Nummerierung"):
+            if num != "" and not NUMBER_RE.fullmatch(num):
+                raise FactbookError("practices.csv: Nummerierung is not a decimal number: %s" % q(num))
+        # Section 4.1: every column read as a UUID holds UUIDs; no UUID twice
+        # in UUID/uuid. SPEC-QUESTION: "the columns UUID and uuid" is read as
+        # the ones this text reads (not the unread UUID column of practices.csv).
+        for fname, col, unique in (
+            ("target_object_categories.csv", "UUID", True),
+            ("target_object_categories.csv", "ChildOfUUID", False),
+            ("basethreats.csv", "uuid", True),
+            ("action_words.csv", "UUID", True),
+        ):
+            seen = set()
+            for v in self.tables[fname].column(col):
+                if v == "" and not unique:
+                    continue
+                check_uuid(v, "%s %s" % (fname, col))
+                if unique:
+                    if v in seen:
+                        raise FactbookError("%s: two rows with the %s %s" % (fname, col, q(v)))
+                    seen.add(v)
         self.zielobjekt = Lookup(self.tables["target_object_categories.csv"], "Zielobjekt", True)
         self.threats = Lookup(self.tables["basethreats.csv"], "ID", True)
         self.tags = Lookup(self.tables["tags.csv"], "Tag", True)
         self.docs = Lookup(self.tables["documentation_guidelines.csv"], "Begriff", True)
-        # SPEC-QUESTION: section 4.1 forbids commas in "a column used for such a
-        # lookup", "such" being the lookups of the four list props. Infinitiv is
-        # looked up for handlungswort, which is not split, so the comma rule is
-        # not applied to it.
+        # Section 4.1: the comma rule is for list lookups only, not Infinitiv.
         self.action = Lookup(self.tables["action_words.csv"], "Infinitiv", False)
 
 
@@ -424,8 +449,8 @@ def requirement_entry(r, cat, ns):
     e["schutzziele"] = sz
 
     # handlungswort: one item, looked up as in section 4.1, not split.
-    # SPEC-QUESTION: the empty-item rule of 4.1 is part of splitting, so an
-    # empty action_word is not an error; norm("") is looked up like any item.
+    # Section 4.1: an empty action_word is looked up as "" and becomes a
+    # contradiction, not an error.
     v = prop_value(sprops, "action_word", sw)
     if v is not None:
         n = norm(v, ctx)
@@ -445,9 +470,8 @@ def requirement_entry(r, cat, ns):
                 contr.add("unbekannt:%s:%s" % (field, sha256_hex(n)))
             else:
                 out.append(write(row, n))
-        # SPEC-QUESTION: two items matching rows with the same output value
-        # (e.g. two basethreats rows sharing a uuid) are both written; the
-        # text says "sorted", not "each once".
+        # Distinct items have distinct norms and match distinct rows, whose
+        # UUIDs are unique (section 4.1), so the list has no duplicates.
         e[field] = sorted(out, key=utf8_key)
 
     v = prop_value(sprops, "target_object_categories", sw)
@@ -483,11 +507,6 @@ def requirement_entry(r, cat, ns):
     label_norms = []
     plist = []
     for pid, label, palt in r.params:
-        # SPEC-QUESTION: a parameter label is a text of the requirement, so an
-        # insert placeholder in it is allowed if it names a parameter. Label
-        # placeholders inside a label are only replaced by {{param}}; they are
-        # not resolved (resolution would need norm(label) itself), so neither
-        # the "more than one" error nor a contradiction can come from them.
         ln = norm(label, ctx)
         label_norms.append(ln)
         item = {"label": sha256_hex(ln)}
@@ -556,8 +575,7 @@ def requirement_entry(r, cat, ns):
     if v is not None:
         pn = norm(v, ctx)
         e["praktik_prop"] = sha256_hex(pn)
-        # SPEC-QUESTION: "differs from titel" is read as: the written values
-        # differ, i.e. norm(prop) != norm(title), not the raw strings.
+        # Section 5: both are names, so they are compared after norm.
         if pn != norm(r.practice.title, None):
             contr.add("praktik-prop-ungleich-baum")
 
