@@ -58,8 +58,10 @@ für Byte dasselbe Faktenbuch; `fb1` und Prüfsummen stimmen mit `conformance/st
 Differenztest besteht.
 
 **6. Ein Mensch löst aus, nur auf `main`.** Ein Release wird von Hand gestartet, nicht durch einen Merge. Der Workflow
-bricht ab, wenn er nicht auf `refs/heads/main` läuft. Tag und Release zeigen auf genau den Commit, an dem gerechnet
-wurde, nicht auf den dann aktuellen Kopf von `main`. Ein neuer BSI-Stand kommt vorher über einen eigenen, geprüften
+bricht ab, wenn er nicht auf `refs/heads/main` läuft. Weil jemand mit Schreibrecht eine geänderte Kopie des Workflows
+von einem anderen Zweig starten könnte, läuft der Veröffentlichungs-Job im Environment `release`, das nur `main`
+erlaubt und die Freigabe durch einen Menschen verlangt. Tag und Release zeigen auf genau den Commit, an dem gerechnet
+wurde, nicht auf den dann aktuellen Kopf von `main`; nach dem Veröffentlichen prüft der Workflow das. Ein neuer BSI-Stand kommt vorher über einen eigenen, geprüften
 Pull Request ins Repository (neuer `conformance/bsi-head`, neue Testvektoren).
 
 **7. Rechnen, Prüfen und Veröffentlichen sind getrennt.**
@@ -67,14 +69,18 @@ Pull Request ins Repository (neuer `conformance/bsi-head`, neue Testvektoren).
 - Der Veröffentlichungs-Job übernimmt nur diese Dateien, prüft sie aber selbst noch einmal: SHA-256 jeder Datei gegen
   das Manifest, `fb1` gegen die Testvektoren am gerechneten Commit. Nur er hat Schreibrechte (`contents: write`,
   `id-token: write`, `attestations: write`).
+- Gibt es zu der Version schon ein Release, einen Entwurf oder einen Tag, bricht er vor jeder Änderung ab.
 - Er legt zuerst ein Release als **Entwurf** an, lädt alle Dateien hoch, prüft sie dort gegen das Manifest und
-  veröffentlicht erst dann. Ein Entwurf ist noch kein Release und darf nach einem Abbruch gelöscht und neu angelegt
-  werden; erst das Veröffentlichen ist endgültig.
+  veröffentlicht erst dann. Ein Entwurf ist noch kein Release; scheitert ein Schritt, löscht der Workflow seinen Entwurf
+  selbst, und ein neuer Lauf mit derselben Version ist möglich. Erst das Veröffentlichen ist endgültig.
+- Attestiert wird vor dem Entwurf. Scheitert der Lauf danach, gibt es Attestations für Dateien, die nie veröffentlicht
+  wurden; das ist unschädlich, weil dieselben Bytes bei einem neuen Lauf wieder entstehen.
 - Lieferkette: nur GitHub-gehostete Runner, Actions auf Commit festgelegt, `persist-credentials: false`, kein Cache.
 
 **8. Herkunft prüfbar.** Jede Datei bekommt eine GitHub Artifact Attestation. Wer ein Release nutzt, kann auf drei Wegen
 prüfen:
-1. SHA-256 der entpackten Datei gegen `MANIFEST.json`;
+1. `manifest verify -dir <release>` (aus diesem Repository): prüft das Manifest und seine Angaben, jede Datei, jede
+   Prüfsumme und rechnet `fb1` aus jedem Faktenbuch mit eigenem Code nach, ohne das BSI-Repository;
 2. `gh attestation verify <datei> --repo grundschutz-docs/catalog --signer-workflow
    grundschutz-docs/catalog/.github/workflows/release.yml --source-ref refs/heads/main`: Die Datei stammt aus dem
    Release-Workflow dieses Repositorys, gebaut auf `main`;
@@ -115,6 +121,9 @@ Apache-2.0.
   Repositorys nutzen die Sigstore Public Good Instance mit Transparenz-Log; Attestations in privaten Repositorys nur mit
   GitHub Enterprise Cloud (Übersicht der Sicherheitsfunktionen); „immutable releases“ seit 2025 allgemein verfügbar;
   Environments mit Reviewer-Pflicht und Rulesets in privaten Repositorys nicht im kostenlosen Tarif.
+- Eine unabhängige Sicherheitsprüfung des Workflows (2026-12-19) hat Punkt 6 und 7 ergänzt: Environment `release`,
+  Abbruch bei vorhandenem Release, Entwurf oder Tag, Prüfung des Tags nach dem Veröffentlichen, Löschen des eigenen
+  Entwurfs nach einem Fehler.
 - Eine unabhängige Prüfung dieses Entwurfs hat die Punkte 1, 3, 4 und 6 bis 8 geschärft (Attestation erst öffentlich,
   Lauf nur auf `main`, Entwurf vor Veröffentlichung, zweite Prüfung im Veröffentlichungs-Job, gzip, Prüfbefehl,
   SemVer vor 1.0, Tag ohne `+`).

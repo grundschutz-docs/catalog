@@ -2,7 +2,7 @@
 //
 //	manifest build  -in DIR -out DIR -version vX.Y.Z -repo-commit SHA -bsi-head SHA \
 //	                -reader-go TREE -reader-python TREE [-extra FILE ...]
-//	manifest verify -dir DIR [-vectors FILE]
+//	manifest verify -dir DIR [-vectors FILE] [-version V] [-repo-commit SHA] [-bsi-head SHA]
 //	manifest check-version -version vX.Y.Z -tags FILE -changelog FILE
 //
 // verify needs nothing but the release: it recomputes fb1 from every fact book with its
@@ -52,7 +52,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		m, err := manifest.Build(*in, *out, manifest.Input{
-			Version: *version, Specification: "faktenbuch-v1", RepositoryCommit: *repo, BSIHead: *head,
+			Version: *version, Specification: manifest.Specification, RepositoryCommit: *repo, BSIHead: *head,
 			Readers:    manifest.Readers{Go: *rgo, Python: *rpy, Agreed: true},
 			ExtraFiles: extra,
 		})
@@ -65,6 +65,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "verify":
 		dir := fs.String("dir", "", "release directory")
 		vec := fs.String("vectors", "", "conformance/states/factbook-vectors (optional)")
+		wantVersion := fs.String("version", "", "expected version (optional)")
+		wantRepo := fs.String("repo-commit", "", "expected commit of this repository (optional)")
+		wantHead := fs.String("bsi-head", "", "expected BSI head (optional)")
 		if fs.Parse(args[1:]) != nil || fs.NArg() > 0 || *dir == "" {
 			fmt.Fprintln(stderr, "manifest verify: -dir is required")
 			return 2
@@ -79,7 +82,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			defer f.Close()
 			vr = f
 		}
-		problems, err := manifest.Verify(*dir, vr)
+		problems, err := manifest.Verify(*dir, vr, manifest.Expect{Version: *wantVersion, RepositoryCommit: *wantRepo, BSIHead: *wantHead})
 		if err != nil {
 			fmt.Fprintf(stderr, "manifest verify: %s\n", safe(err.Error()))
 			return 2

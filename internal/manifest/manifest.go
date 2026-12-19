@@ -27,6 +27,18 @@ const Name = "MANIFEST.json"
 // maxFactBook bounds a decompressed fact book; the largest one of 2026 has about 1.4 MB.
 const maxFactBook = 256 << 20
 
+// maxManifest bounds MANIFEST.json; the one of 20 states has about 10 kB.
+const maxManifest = 1 << 20
+
+// Specification is the version of the fact book specification a release follows.
+const Specification = "faktenbuch-v1"
+
+// BSIRepository is the source of every state.
+const BSIRepository = "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek"
+
+// RequiredFiles must be in every release besides the fact books (ADR 0003, point 2).
+var RequiredFiles = []string{"NOTICE", "CC-BY-SA-4.0.txt"}
+
 // Manifest describes a release (ADR 0003).
 type Manifest struct {
 	Format           int     `json:"format"`
@@ -117,7 +129,7 @@ func Build(inDir, outDir string, in Input) (*Manifest, error) {
 	m := &Manifest{
 		Format: FormatVersion, Version: in.Version, Specification: in.Specification,
 		RepositoryCommit: in.RepositoryCommit, Readers: in.Readers,
-		BSI: BSI{Repository: "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek", Head: in.BSIHead},
+		BSI: BSI{Repository: BSIRepository, Head: in.BSIHead},
 	}
 	sc := bufio.NewScanner(bytes.NewReader(list))
 	for sc.Scan() {
@@ -182,12 +194,24 @@ func buildState(inDir, outDir, commit, date, fb1 string) (State, error) {
 	return State{Commit: commit, Date: date, FB1: fb1, File: name, Uncompressed: sum(raw), Compressed: sum(gz.Bytes())}, nil
 }
 
-// Verify checks a release directory: the manifest, every file listed in it and nothing
-// else, every checksum and size, and fb1 recomputed from each decompressed fact book.
-// With vectors (the file conformance/states/factbook-vectors), each state's fb1 and
-// uncompressed checksum must also match it. Verify returns every problem it finds.
-func Verify(dir string, vectors io.Reader) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(dir, Name))
+// Expect holds values the manifest must have; empty fields are not checked.
+type Expect struct {
+	Version          string
+	RepositoryCommit string
+	BSIHead          string
+}
+
+// Verify checks a release directory: the manifest and its metadata, every file listed in
+// it and nothing else, only regular files, every checksum and size, and fb1 recomputed
+// from each decompressed fact book. With vectors (conformance/states/factbook-vectors),
+// the states must be exactly those of the vectors, in the same order, with the same fb1
+// and uncompressed checksum. Verify returns every problem it finds.
+func Verify(dir string, vectors io.Reader, want Expect) ([]string, error) {
+	mp := filepath.Join(dir, Name)
+	if err := regular(mp); err != nil {
+		return nil, err
+	}
+	data, err := readLimited(mp, maxManifest)
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +230,26 @@ func Verify(dir string, vectors io.Reader) ([]string, error) {
 	if !versionRE.MatchString(m.Version) {
 		bad("version %q is not vX.Y.Z", m.Version)
 	}
-	if !m.Readers.Agreed {
-		bad("the manifest does not say that both readers agreed")
+	if !m.Readers.Agreed || m.Readers.Go == "" || m.Readers.Python == "" {
+		bad("the manifest does not name both readers and their agreement")
+	}
+	if m.Specification != Specification {
+		bad("specification %q, expected %q", m.Specification, Specification)
+	}
+	if !commitRE.MatchString(m.RepositoryCommit) || !commitRE.MatchString(m.BSI.Head) {
+		bad("repository commit and BSI head must be full commit ids")
+	}
+	if m.BSI.Repository != BSIRepository {
+		bad("BSI repository %q, expected %q", m.BSI.Repository, BSIRepository)
+	}
+	if want.Version != "" && m.Version != want.Version {
+		bad("version %q, expected %q", m.Version, want.Version)
+	}
+	if want.RepositoryCommit != "" && m.RepositoryCommit != want.RepositoryCommit {
+		bad("repository commit %q, expected %q", m.RepositoryCommit, want.RepositoryCommit)
+	}
+	if want.BSIHead != "" && m.BSI.Head != want.BSIHead {
+		bad("BSI head %q, expected %q", m.BSI.Head, want.BSIHead)
 	}
 	if len(m.States) == 0 {
 		bad("the manifest lists no state")
@@ -220,6 +262,7 @@ func Verify(dir string, vectors io.Reader) ([]string, error) {
 		}
 		if listed[st.File] {
 			bad("%s is listed twice", st.File)
+			continue
 		}
 		listed[st.File] = true
 		verifyState(dir, st, bad)
@@ -230,11 +273,16 @@ func Verify(dir string, vectors io.Reader) ([]string, error) {
 			continue
 		}
 		listed[f.Name] = true
-		data, err := os.ReadFile(filepath.Join(dir, f.Name))
+		data, err := readRegular(filepath.Join(dir, f.Name), maxFactBook)
 		if err != nil {
 			bad("%s: %v", f.Name, err)
 		} else if sum(data) != f.Sum {
 			bad("%s: checksum or size differs from the manifest", f.Name)
+		}
+	}
+	for _, r := range RequiredFiles {
+		if !listed[r] {
+			bad("%s is missing from the manifest", r)
 		}
 	}
 	entries, err := os.ReadDir(dir)
@@ -247,22 +295,28 @@ func Verify(dir string, vectors io.Reader) ([]string, error) {
 		}
 	}
 	if vectors != nil {
-		want := map[string][2]string{}
+		var want [][3]string
+		seen := map[string]bool{}
 		sc := bufio.NewScanner(vectors)
-		for sc.Scan() {
+		for n := 1; sc.Scan(); n++ {
 			f := strings.Fields(sc.Text())
-			if len(f) == 3 {
-				want[f[0]] = [2]string{f[1], f[2]}
+			if len(f) != 3 || !commitRE.MatchString(f[0]) || !fb1RE.MatchString(f[1]) || seen[f[0]] {
+				return nil, fmt.Errorf("test vectors, line %d: expected one new \"<commit> <fb1> <sha256>\"", n)
 			}
+			seen[f[0]] = true
+			want = append(want, [3]string{f[0], f[1], f[2]})
+		}
+		if err := sc.Err(); err != nil {
+			return nil, err
 		}
 		if len(want) != len(m.States) {
 			bad("the test vectors list %d states, the manifest %d", len(want), len(m.States))
 		}
-		for _, st := range m.States {
-			w, ok := want[st.Commit]
-			if !ok {
-				bad("state %s is not in the test vectors", short(st.Commit))
-			} else if w[0] != st.FB1 || w[1] != st.Uncompressed.SHA256 {
+		for i := 0; i < len(want) && i < len(m.States); i++ {
+			st, w := m.States[i], want[i]
+			if st.Commit != w[0] {
+				bad("state %d is %s, the test vectors have %s there", i+1, short(st.Commit), short(w[0]))
+			} else if w[1] != st.FB1 || w[2] != st.Uncompressed.SHA256 {
 				bad("state %s: fb1 or checksum differs from the test vectors", short(st.Commit))
 			}
 		}
@@ -271,7 +325,7 @@ func Verify(dir string, vectors io.Reader) ([]string, error) {
 }
 
 func verifyState(dir string, st State, bad func(string, ...any)) {
-	gz, err := os.ReadFile(filepath.Join(dir, st.File))
+	gz, err := readRegular(filepath.Join(dir, st.File), maxFactBook)
 	if err != nil {
 		bad("%s: %v", st.File, err)
 		return
@@ -305,6 +359,41 @@ func verifyState(dir string, st State, bad func(string, ...any)) {
 	} else if got != st.FB1 {
 		bad("%s: recomputed %s, the manifest says %s", st.File, short(got), short(st.FB1))
 	}
+}
+
+// regular fails unless path is a regular file (no symbolic link, no directory, no device).
+func regular(path string) error {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", filepath.Base(path))
+	}
+	return nil
+}
+
+func readRegular(path string, limit int64) ([]byte, error) {
+	if err := regular(path); err != nil {
+		return nil, err
+	}
+	return readLimited(path, limit)
+}
+
+func readLimited(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", filepath.Base(path), limit)
+	}
+	return b, nil
 }
 
 func sum(b []byte) Sum {
