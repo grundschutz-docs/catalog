@@ -1,6 +1,6 @@
 # 0003: Releases
 
-Status: vorgeschlagen, 2026-12-19
+Status: angenommen, 2026-12-19
 
 ## Kontext
 
