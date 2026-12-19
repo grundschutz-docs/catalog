@@ -9,9 +9,8 @@ from .errors import FactbookError, q
 def read_regular_file(path, limit):
     """Return the bytes of path. A symbolic link, any non-regular file or a
     file larger than limit bytes is an error."""
-    # SPEC-QUESTION: only the last path component is checked. Directories on
-    # the way (the namespace directory, or /tmp, a symbolic link on macOS) may
-    # be symbolic links.
+    # Section 1.1: only the file itself is checked, not the directories on
+    # its path (/tmp, for example, is a symbolic link on macOS).
     try:
         st = os.lstat(path)
     except OSError as exc:

@@ -67,6 +67,9 @@ class CsvStateTest(StateTestCase):
         csvs = base_csvs()
         csvs["basethreats.csv"] = "ID,Begriff\nG 0.1,Feuer\n"
         self.assert_error(csvs=csvs, contains="uuid")
+        csvs = base_csvs()
+        csvs["practices.csv"] = "Kürzel,Nummerierung\nP,1\n"
+        self.assert_error(csvs=csvs, contains="Schwerpunkt")
 
     def test_missing_file(self):
         csvs = base_csvs()

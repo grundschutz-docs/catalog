@@ -391,7 +391,7 @@ class ListTest(StateTestCase):
     def test_two_matching_rows(self):
         csvs = base_csvs()
         csvs["documentation_guidelines.csv"] = "Begriff,Definition\nRichtlinie,a\nRichtlinie ,b\n"
-        self.assert_error(csvs=csvs, contains="more than one row")
+        self.assert_error(csvs=csvs, contains="same norm")
 
     def test_mn_in_lookup_cell(self):
         csvs = base_csvs()
@@ -559,6 +559,97 @@ class ZielobjektTest(StateTestCase):
             "Zielobjekt,UUID,ChildOfUUID,Typ,Kategorie\nServer,%s,,,\n" % U_Z2.upper()
         )
         self.assert_error(csvs=csvs, contains="UUID")
+
+
+class DifferentialRulesTest(StateTestCase):
+    """Rules added after the differential test (spec commit 4eb71fe)."""
+
+    def test_unread_prop_value_must_be_string(self):
+        for place in ("element", "part", "parameter"):
+            c = cat()
+            r = req1(c)
+            target = {"element": r, "part": stmt(r), "parameter": r["params"][0]}[place]
+            target["props"].append({"name": "foo", "value": 1})
+            self.assert_error(c, contains="not a string")
+            c = cat()
+            target = {"element": req1(c), "part": stmt(req1(c)), "parameter": req1(c)["params"][0]}[place]
+            target["props"].append({"name": "foo", "value": "1"})
+            self.run_state(c, sub="ok-" + place)
+        c = cat()
+        req1(c)["props"].append({"name": "foo"})
+        self.assert_error(c, contains="value")
+
+    def test_no_practice(self):
+        c = cat()
+        c["catalog"]["groups"] = []
+        self.assert_error(c, contains="no practice")
+        c = cat()
+        del c["catalog"]["groups"]
+        self.assert_error(c, contains="no practice")
+
+    def test_equal_norm_in_unused_lookup_rows(self):
+        csvs = base_csvs()
+        csvs["tags.csv"] = "Tag,Bedeutung\nZero Trust,x\nA b,y\nA  b,z\n"
+        self.assert_error(csvs=csvs, contains="same norm")
+        csvs = base_csvs()
+        csvs["action_words.csv"] = "Infinitiv,UUID\nregeln,%s\nx,%s\n x ,%s\n" % (U_A1, U_Z1, U_Z2)
+        self.assert_error(csvs=csvs, contains="same norm")
+        csvs["action_words.csv"] = "Infinitiv,UUID\nregeln,%s\nx,%s\ny,%s\n" % (U_A1, U_Z1, U_Z2)
+        self.run_state(csvs=csvs)
+
+    def test_bad_uuid_in_unused_rows(self):
+        for fname, text in (
+            ("basethreats.csv", "ID,uuid\nG 0.1,%s\nG 0.2,nope\n" % U_T1),
+            ("action_words.csv", "Infinitiv,UUID\nregeln,%s\nx,%s\n" % (U_A1, U_A1.upper().replace("C", "X"))),
+        ):
+            csvs = base_csvs()
+            csvs[fname] = text
+            self.assert_error(csvs=csvs, contains="UUID")
+
+    def test_duplicate_uuid_in_unused_rows(self):
+        for fname, text in (
+            ("basethreats.csv", "ID,uuid\nG 0.1,%s\nG 0.2,%s\n" % (U_T1, U_T1)),
+            ("action_words.csv", "Infinitiv,UUID\nregeln,%s\nx,%s\ny,%s\n" % (U_A1, U_Z1, U_Z1)),
+        ):
+            csvs = base_csvs()
+            csvs[fname] = text
+            self.assert_error(csvs=csvs, contains="two rows")
+
+    def test_child_of_uuid_may_repeat(self):
+        csvs = base_csvs()
+        csvs["target_object_categories.csv"] = (
+            "Zielobjekt,UUID,ChildOfUUID,Typ,Kategorie\nServer,%s,%s,,\nClient,%s,%s,,\nIT-Systeme,%s,,,\n"
+            % (U_Z1, U_Z2, U_T1, U_Z2, U_Z2)
+        )
+        entries, _, _ = self.run_state(csvs=csvs)
+        self.assertEqual(sum(1 for e in entries if e.get("eltern") == U_Z2 and e["art"] == "zielobjekt"), 2)
+
+    def test_nummerierung_checked_in_every_row(self):
+        csvs = base_csvs()
+        csvs["practices.csv"] = "Kürzel,Schwerpunkt,Nummerierung\nP,T,1\nQ,T,01\n"
+        self.assert_error(csvs=csvs, contains="Nummerierung")
+        csvs["practices.csv"] = "Kürzel,Schwerpunkt,Nummerierung\nP,T,1\nQ,T,\n"
+        self.run_state(csvs=csvs)
+
+    def test_parameter_label_with_braces(self):
+        c = cat()
+        req1(c)["params"][1]["label"] = "einer {{Frist}}"
+        self.assert_error(c, contains="label contains")
+        c = cat()
+        req1(c)["params"][1]["label"] = "einer {{ insert: param, p.1.1-prm1 }}"
+        self.assert_error(c, contains="label contains")
+        c = cat()
+        req1(c)["params"][1]["label"] = "einer {Frist} }}"
+        stmt(req1(c))["props"][3]["value"] = "binnen"
+        self.run_state(c)
+
+    def test_empty_action_word_is_contradiction(self):
+        c = cat()
+        stmt(req1(c))["props"][1]["value"] = ""
+        entries, _, _ = self.run_state(c)
+        r = self.entry(entries, "anforderung", uuid=U_R1)
+        self.assertNotIn("handlungswort", r)
+        self.assertEqual(r["widersprueche"], ["unbekannt:handlungswort:" + sha("")])
 
 
 if __name__ == "__main__":
