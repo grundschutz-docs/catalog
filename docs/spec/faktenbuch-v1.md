@@ -31,11 +31,13 @@ checks itself.
 ### 1.1 Reading JSON
 
 The catalogue is an error if it is not valid UTF-8, contains an unpaired surrogate escape, a duplicate object key,
-data after the top-level value, nesting deeper than 256, or more than 64 MiB.
+data after the top-level value, more than 256 nested objects and arrays (the top-level object counts as 1), or more
+than 64 MiB. Inputs MUST be regular files; a symbolic link or any other kind of file is an error.
 
 ### 1.2 Reading CSV
 
-CSV files are RFC 4180 with `,` as delimiter and `"` as quote, UTF-8, first row is the header. A row ends with LF or
+CSV files are RFC 4180 with `,` as delimiter and `"` as quote, UTF-8 without byte order mark, at most 16 MiB, first
+row is the header. A row ends with LF or
 CRLF (the BSI files use LF). An empty line is a row with one empty field and therefore fails the field count. Columns MUST be found
 by their header name, never by position (the column `Beispiel` was inserted in the middle of
 `target_object_categories.csv` on 2026-10-01). Every row MUST have as many fields as the header. A missing column
@@ -54,8 +56,13 @@ Every practice, group and requirement has one of two forms, decided **per elemen
 | `uuid` | the whole `id` matches `_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}` | the `value` of the prop `label` |
 | `kennung` | any other `id` | the `id` |
 
-In both forms the element's UUID is the `value` of the prop `alt-identifier`. In the `uuid` form it MUST equal the
-`id` without the leading `_`; if not, the element gets the contradiction `id-ungleich-alt-identifier`.
+In both forms the element's UUID is the `value` of the prop `alt-identifier`. In the `uuid` form this value MUST
+equal the `id` without the leading `_`; if not, the element gets the contradiction `id-ungleich-alt-identifier`.
+
+A **UUID** is 36 characters matching `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`, lowercase. Every
+value this text reads as a UUID (the prop `alt-identifier` of an element or parameter, the CSV columns `UUID`, `uuid`
+and `ChildOfUUID` where section 3 reads them) MUST match it, else error (except an empty `ChildOfUUID`, which means no
+parent). Measured: every such value in every state matches.
 
 Errors: an element without `id`; an element without `alt-identifier`; form `uuid` without the prop `label`; two
 elements with the same `id`; two entries of the same kind with the same key (section 3); a prop name that occurs more
@@ -192,7 +199,8 @@ One entry per row of `target_object_categories.csv`; two rows with the same `UUI
 
 The props `target_object_categories`, `threats`, `tags` and `documentation` hold a list in one value. It is split at
 every `,`, and each item is trimmed of white space (section 4.3). An empty item is an error. Two items with the same
-`norm` are an error. None of the names in the namespace files contains a comma (measured).
+`norm` are an error. A cell of a column used for such a lookup that contains a comma is an error, because splitting
+could never match it (measured: no such cell in any state).
 
 An item is **looked up** by comparing `norm(item)` with `norm(cell)` of the named column; more than one matching row is
 an error. An item that matches no row is left out and recorded as the contradiction
