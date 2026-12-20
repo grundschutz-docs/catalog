@@ -217,3 +217,18 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
 - **Jeder Fehler wird gemeldet:** Scheitert ein Schritt nach der Entscheidung, ist das ein eigener Halt; scheitert der
   Job „prüfen“ ganz, meldet „melden“ das als Issue. Ein Zweig ohne offenen Pull Request ergibt ein Issue statt eines
   stillen Stillstands.
+
+## Nachtrag, 2026-12-20, zweiter Teil (Reaktionszeit)
+
+- **Ruhefrist 1 Stunde statt 12** für BSI-Commits ab 2026-12-21T00:00:00Z; ältere Commits behalten 12 Stunden, so
+  bleiben alle festgehaltenen Stände unverändert gültig. Grund ist eine Messung: Auf der Hauptlinie von `main` des BSI
+  lagen zwischen zwei Änderungen der Eingaben mindestens 64 Stunden (13 Änderungen bis 18.12.2026). Alle Stände, die
+  innerhalb von Minuten abgelöst wurden, waren Commits auf Arbeitszweigen, und die nimmt die Schleuse seit dem ersten
+  Teil dieses Nachtrags nicht mehr. Die 12 Stunden stammten aus der Zeit vor dieser Erkenntnis und wären nur noch
+  Wartezeit gewesen. Die eine Stunde bleibt als Sicherung gegen einen Merge, den das BSI sofort berichtigt.
+- **Der Lauf ist stündlich** (Minute 17) statt täglich. Ein Lauf ohne neuen Stand hält kein Token und endet nach etwa
+  einer Minute. Ein Halt wird nur dann erneut kommentiert, wenn sich sein Grund geändert hat.
+- **Warum:** Zwischen einer Änderung beim BSI und der Website lagen bisher bis zu drei Tagestakte (Schleuse, Sync,
+  Export) und eine Ruhefrist von 12 Stunden, im ungünstigsten Fall zwei bis drei Tage. Mit diesem Nachtrag liegt der
+  Freigabe-Pull-Request etwa ein bis zwei Stunden nach dem Merge beim BSI vor; die Prüfung durch einen Menschen
+  bleibt. Website und rag fragen künftig ebenfalls stündlich nach einem neuen freigegebenen Stand (Etappen 3 und 4).

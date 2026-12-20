@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Urteil is what the daily run decides about the BSI's newest state (ADR 0005,
+// Urteil is what the hourly run decides about the BSI's newest state (ADR 0005,
 // point 6). Only "freigabe" goes on to the form guard, the readers and the
 // mutations harness; every "halt-" opens an issue for a person.
 type Urteil string
@@ -106,9 +106,9 @@ func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandi
 		k.Grund = fmt.Sprintf("the newest change %s has a committer date %d minutes in the future", short(cand), -k.Minuten)
 		return k, nil
 	}
-	if now.Unix()-t < RuhefristStunden*3600 {
+	if stunden := RuhefristFuer(time.Unix(t, 0)); now.Unix()-t < int64(stunden)*3600 {
 		k.Urteil = Warten
-		k.Grund = fmt.Sprintf("the newest input change %s is %d minutes old; the settle time is %d hours", short(cand), k.Minuten, RuhefristStunden)
+		k.Grund = fmt.Sprintf("the newest input change %s is %d minutes old; the settle time is %d hours", short(cand), k.Minuten, stunden)
 		return k, nil
 	}
 	if released[MappingPath] != "" {

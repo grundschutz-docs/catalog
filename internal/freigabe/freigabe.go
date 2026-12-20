@@ -33,12 +33,29 @@ const (
 	Urheber          = "Bundesamt für Sicherheit in der Informationstechnik (BSI)"
 	Lizenz           = "CC-BY-SA-4.0"
 	LizenzURL        = "https://creativecommons.org/licenses/by-sa/4.0/"
-	RuhefristStunden = 12
-	MaxFiles         = 64
-	MaxCatalogBytes  = 64 << 20
-	MaxOtherBytes    = 16 << 20
-	maxFreigabeBytes = 1 << 20
+	RuhefristStunden = 1 // for BSI commits from RuhefristWechsel on; see RuhefristFuer
+	// FruehereRuhefristStunden is the settle time of BSI commits before
+	// RuhefristWechsel, kept so that every recorded state stays as it was.
+	FruehereRuhefristStunden = 12
+	MaxFiles                 = 64
+	MaxCatalogBytes          = 64 << 20
+	MaxOtherBytes            = 16 << 20
+	maxFreigabeBytes         = 1 << 20
 )
+
+// RuhefristWechsel is when the settle time went from 12 hours to 1 (ADR 0005,
+// Nachtrag 2026-12-20): the gate follows the BSI's merges, and on the BSI's
+// main no two input changes came less than 64 hours apart.
+var RuhefristWechsel = time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+
+// RuhefristFuer is the settle time in hours for a BSI commit with committer
+// time t. It depends only on the commit, so a recorded state keeps its value.
+func RuhefristFuer(t time.Time) int {
+	if t.Before(RuhefristWechsel) {
+		return FruehereRuhefristStunden
+	}
+	return RuhefristStunden
+}
 
 // Inputs are the paths given to git log and git ls-tree; the namespace
 // directory stands for every entry in it.
@@ -252,14 +269,19 @@ func checkFields(f *Freigabe) []string {
 	if f.Veraendert {
 		add("veraendert is true: format 1 only holds unchanged copies")
 	}
-	if f.RuhefristStunden != RuhefristStunden {
-		add("ruhefrist_stunden is %d, expected %d", f.RuhefristStunden, RuhefristStunden)
-	}
 	if !hex40.MatchString(f.BSICommit) {
 		add("bsi_commit %q is not 40 lowercase hex digits", f.BSICommit)
 	}
-	if _, err := time.Parse(time.RFC3339, f.BSIDatum); err != nil {
+	if t, err := time.Parse(time.RFC3339, f.BSIDatum); err != nil {
 		add("bsi_datum %q is not an RFC 3339 date", f.BSIDatum)
+	} else if want := RuhefristFuer(t); f.RuhefristStunden != want {
+		add("ruhefrist_stunden is %d, expected %d for a BSI commit of %s", f.RuhefristStunden, want, f.BSIDatum)
+	}
+	// The range of abgeloest_nach_minuten below follows the recorded value if it is a known one; any other is
+	// reported above, and the range then uses the longer settle time.
+	stunden := f.RuhefristStunden
+	if stunden != RuhefristStunden {
+		stunden = FruehereRuhefristStunden
 	}
 	if !fb1RE.MatchString(f.FB1) {
 		add("fb1 %q is not fb1: followed by 64 lowercase hex digits", f.FB1)
@@ -273,8 +295,8 @@ func checkFields(f *Freigabe) []string {
 		if !hex40.MatchString(*f.AbgeloestDurch) {
 			add("abgeloest_durch %q is not 40 lowercase hex digits", *f.AbgeloestDurch)
 		}
-		if m := *f.AbgeloestNachMinuten; m < 0 || m >= RuhefristStunden*60 {
-			add("abgeloest_nach_minuten %d is outside 0 to %d", m, RuhefristStunden*60-1)
+		if m := *f.AbgeloestNachMinuten; m < 0 || m >= stunden*60 {
+			add("abgeloest_nach_minuten %d is outside 0 to %d", m, stunden*60-1)
 		}
 	}
 
