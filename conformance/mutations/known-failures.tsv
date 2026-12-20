@@ -1,0 +1,6 @@
+# Failures that are understood but not fixed yet: id<TAB>reason. The list may only shrink (README.md).
+ids-back-to-kennung-form	The guard accepts the union of every accepted form, so old ids next to the new description location pass; the description of every practice is lost. Fix: compare with the last accepted state.
+practice-description-to-label-remarks	Same cause: the old description location was accepted once, the mix with new ids never existed; the description of every practice is lost.
+statement-practice-prop-removed	Same cause: the prop was missing in earlier accepted states, so it is not required; the check of the practice prop against the tree disappears.
+zero-width-space-in-statement	The guard records combining marks in texts but no other unusual characters; an invisible character changes the text unnoticed. Fix: a character profile per path, derived from the data.
+soft-hyphen-in-statement	Same cause. The BSI uses soft hyphens in guidance texts, never in a statement so far.
