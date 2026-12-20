@@ -200,3 +200,20 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
 - Die Mapping-Datei braucht eine Formprüfung; bis dahin hält jede Änderung an.
 - Umsetzung in dieser Reihenfolge, jeweils mit Gegenprobe und unabhängiger Durchsicht: catalog (Ordner, Prüfungen,
   Rückwirkung, täglicher Lauf), dann rag, dann die Website.
+
+## Nachtrag, 2026-12-20 (Umsetzung von Punkt 6)
+
+- **Kandidat ist der neueste Commit auf der Hauptlinie (`--first-parent`) von `main` des BSI**, der eine Eingabe
+  ändert, meist ein Merge. Gemessen: Die 13 rückwirkend übernommenen Stände mit erfüllter Ruhefrist haben genau die
+  Eingaben dieser 13 Merges; die sieben ohne waren Commits auf Arbeitszweigen, deren Eingaben nie die von `main`
+  waren. Die Ruhefrist bleibt als zweite Sicherung. Freigegeben wird nur, wenn sich die Eingaben vom freigegebenen
+  Stand unterscheiden.
+- **Übergabe zwischen den Jobs als Git-Bundle**, nicht als Abruf nach Blob-ID und nicht als Patch: Ein Text-Patch
+  verlor in einer Probe die Wagenrückläufe der CSV-Dateien des BSI. Der Job „melden“ nimmt den Commit aus dem Bundle
+  nur, wenn er genau einen Elternteil hat, direkt auf `main` sitzt und nichts außer dem freigegebenen Stand, der
+  angenommenen Form und den Testvektoren ändert (ohne Umbenennungserkennung).
+- **Den Kommentar mit den BSI-Texten** schreibt das Token des Laufs (`issues: write`), nicht die App; die App braucht
+  dafür keine weiteren Rechte.
+- **Jeder Fehler wird gemeldet:** Scheitert ein Schritt nach der Entscheidung, ist das ein eigener Halt; scheitert der
+  Job „prüfen“ ganz, meldet „melden“ das als Issue. Ein Zweig ohne offenen Pull Request ergibt ein Issue statt eines
+  stillen Stillstands.

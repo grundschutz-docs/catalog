@@ -89,6 +89,13 @@ commits behind merges), and `d` the difference of their committer times.
 
 Committer clocks are not ordered: if `n` has an earlier committer time than `c`, `d` is taken as 0.
 
+The BSI works on branches and merges them into its `main`. Measured on 2026-12-20: the 13 backfilled states with
+`ruhefrist_erfuellt` `true` have exactly the inputs of the 13 commits on the first-parent line of the BSI's `main` that
+changed an input (all merges); the seven with `false` are commits on branches whose inputs were never the inputs of
+`main`. So the daily gate takes as its candidate the newest commit on the first-parent line of `main` that changes an
+input (usually a merge), releases it only if its inputs differ from the released ones, and keeps the settle time as a
+second guard against two merges in a row.
+
 These are facts about the BSI's history, not a verdict on the state. A state is released as new only when it is
 `true` and at least `ruhefrist_stunden` hours old. States with `false` exist only from the backfill of the history
 before this text (ADR 0005, point 5).
