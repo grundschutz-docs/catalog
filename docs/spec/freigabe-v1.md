@@ -66,7 +66,9 @@ Each object in `dateien` has exactly, in this order:
 | `blob` | string | Git blob ID of the file at `bsi_commit` (SHA-1 of `blob <size>\0<content>`), 40 lowercase hex digits |
 | `sha256` | string | SHA-256 of the content, 64 lowercase hex digits |
 
-`sha256` is information for readers outside Git. It is not a protection: it sits in the same commit as the file.
+`sha256` and `groesse` are what a reader checks the bytes it actually read against (section 6). They do not protect
+against a change in this repository, since they sit in the same commit as the file; they protect the reader against
+everything between Git's objects and its own read: attributes, file systems that fold case, caches, archives.
 
 The file is UTF-8, indented by two spaces, without escaping of `<`, `>` and `&`, and ends with one line feed. A
 reader MAY accept any valid JSON with these fields; this repository's checks require exactly this form, so that one
@@ -106,11 +108,13 @@ objects, not from the working tree) and on the working tree:
 - no Git attribute lets Git change the bytes of a listed file: `text` is unset (`.gitattributes` holds
   `conformance/states/freigabe/** -text`), and `eol`, `filter`, `working-tree-encoding`, `ident`, `export-subst` and
   `export-ignore` are unspecified;
-- no path in the repository differs from a path in the folder, or from the folder itself, only in upper and lower
-  case: on a case-insensitive file system it would replace a released file.
+- no path in the repository lies under a directory that differs from the folder or one of its parents only in case
+  (Unicode simple case folding, so the long s "ſ" counts as "s"), and no two paths in the folder differ only in case:
+  on a case-insensitive file system such a path would replace a released file;
+- no directory on the way to a listed file has `export-ignore` or `export-subst`, which change archive downloads.
 
 With the BSI repository, for a pull request and for every push to `main` (`freigabe abgleichen`): every commit since
-the base that changes the folder or `.gitattributes`, oldest first, with the full history and including merges (a merge
+the base that changes the folder or any `.gitattributes` (in any directory), oldest first, with the full history and including merges (a merge
 can change the folder itself), so that no commit is hidden. Each is checked as above; one that releases a new state
 (its `freigabe.json` differs from the state before) is also compared. Whatever the history, the end state counts as
 well: the folder at `HEAD` is checked, and compared if its `freigabe.json` differs from the one at the base:
@@ -128,6 +132,8 @@ A program in another repository that reads a released state:
 - MUST check out this repository at a commit that is reachable from its `main`, and SHOULD record that commit;
 - MUST read only files listed in `freigabe.json`, under `conformance/states/freigabe/` and their `pfad`;
 - MUST NOT read the BSI repository for the same purpose;
-- SHOULD compare `groesse` and `sha256` of what it reads, to notice local changes such as line-end filters;
+- MUST compare the size and SHA-256 of every file it reads with `groesse` and `sha256`, and stop on any difference.
+  The checks of section 5 cover what Git stores; only the reader can see what reached it after a checkout, a download
+  or on its own file system;
 - MUST name the source, the BSI as author, the license and that nothing was changed when it passes the data on; the
   fields of section 3 hold all four.

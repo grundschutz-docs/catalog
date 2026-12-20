@@ -440,3 +440,24 @@ func duplicateFirstFile(s string) string {
 	end := strings.Index(s[start:], "    },\n") + start + len("    },\n")
 	return s[:start] + s[start:end] + s[start:]
 }
+
+func TestCheckCaseFolding(t *testing.T) {
+	z := func(paths ...string) []byte { return []byte(strings.Join(paths, "\x00") + "\x00") }
+	ok := z(Dir+"/freigabe.json", "conformance/states/factbook-vectors", "conformance/statesx/a", "README.md", "conformance/mutations/x")
+	if p := CheckCase(ok); p != nil {
+		t.Fatalf("ordinary paths were refused: %v", p)
+	}
+	for _, bad := range []string{
+		"conformance/ſtates/freigabe/" + CatalogPath, // long s, equal to "s" on APFS
+		"Conformance/states/freigabe/x",
+		"conformance/STATES/freigabe/x",
+		"conformance/states/Freigabe/x",
+	} {
+		if p := CheckCase(z(Dir+"/freigabe.json", bad)); len(p) != 1 {
+			t.Errorf("%q: want one problem, got %v", bad, p)
+		}
+	}
+	if p := CheckCase(z(Dir+"/a.json", Dir+"/A.json")); len(p) != 1 {
+		t.Fatalf("two names that differ only in case: %v", p)
+	}
+}

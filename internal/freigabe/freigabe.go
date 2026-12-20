@@ -330,27 +330,43 @@ func CheckModes(lsFiles []byte) []string {
 }
 
 // CheckCase checks the output of `git ls-tree -r -z --name-only <commit>`: no
-// path may differ from a path in the folder only in upper and lower case, or
-// lie under a directory that differs from the folder only in case; on a
-// case-insensitive file system it would replace a released file.
+// path may lie under a directory that a case-insensitive file system (macOS,
+// Windows) takes for the folder or one of its parents, unless it is exactly
+// that directory, and no two paths in the folder may differ only in case.
+// Unicode simple case folding is used (strings.EqualFold), so that for
+// example the long s "ſ" counts as "s", as it does on APFS.
 func CheckCase(lsTree []byte) []string {
 	var problems []string
-	prefix := Dir + "/"
-	seen := map[string]string{}
+	dirSegs := strings.Split(Dir, "/")
+	var inside []string
 	for _, p := range strings.Split(strings.TrimSuffix(string(lsTree), "\x00"), "\x00") {
 		if p == "" {
 			continue
 		}
-		low := strings.ToLower(p)
-		if strings.HasPrefix(low, prefix) && !strings.HasPrefix(p, prefix) {
-			problems = append(problems, fmt.Sprintf("%q differs from %s only in case", p, Dir))
+		segs := strings.Split(p, "/")
+		folds, exact := 0, true
+		for i := 0; i < len(dirSegs) && i < len(segs)-1; i++ {
+			if !strings.EqualFold(segs[i], dirSegs[i]) {
+				break
+			}
+			folds++
+			if segs[i] != dirSegs[i] {
+				exact = false
+			}
+		}
+		if folds > 0 && !exact {
+			problems = append(problems, fmt.Sprintf("%q: a directory in it differs from %s only in case", p, strings.Join(dirSegs[:folds], "/")))
 			continue
 		}
-		if strings.HasPrefix(p, prefix) {
-			if other, ok := seen[low]; ok {
-				problems = append(problems, fmt.Sprintf("%q and %q differ only in case", other, p))
+		if folds == len(dirSegs) {
+			inside = append(inside, p)
+		}
+	}
+	for i := range inside {
+		for j := i + 1; j < len(inside); j++ {
+			if strings.EqualFold(inside[i], inside[j]) {
+				problems = append(problems, fmt.Sprintf("%q and %q differ only in case", inside[i], inside[j]))
 			}
-			seen[low] = p
 		}
 	}
 	return problems
