@@ -9,6 +9,11 @@
 # namespace files that fit it, as on 2026-12-18). They are taken from git log
 # of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
 #
+# With --freigabe instead of a BSI clone, the states are the released ones in
+# this repository (conformance/states/freigabe/, ADR 0005): every commit that
+# changed freigabe.json, read from this repository's history. Both sources
+# must meet the same expected files, which shows that they hold the same states.
+#
 # With a third argument, the fact book reader also reads every state; a state
 # it rejects is a failure, because all of them were accepted by a person. Its
 # fb1 and the SHA-256 of each fact book must match conformance/states/factbook-vectors.
@@ -19,7 +24,7 @@
 # reader is kept there as <commit>.jsonl, and states.tsv lists "<commit> <date> <fb1>"
 # in order; the release workflow builds the release from it (ADR 0003).
 #
-# Usage: replay-states.sh <BSI clone> <formguard binary> [<factbook reader> [<second reader>]]
+# Usage: replay-states.sh <BSI clone | --freigabe> <formguard binary> [<factbook reader> [<second reader>]]
 # Exit codes: 0 as expected, 1 mismatch, 2 usage or setup error.
 
 set -u
@@ -28,8 +33,8 @@ bsi="${1:-}"
 guard="${2:-}"
 reader="${3:-}"
 reader2="${4:-}"
-if [ -z "$bsi" ] || [ -z "$guard" ] || [ ! -d "$bsi/.git" ] || [ ! -x "$guard" ] || { [ -n "$reader" ] && [ ! -x "$reader" ]; } || { [ -n "$reader2" ] && { [ -z "$reader" ] || [ ! -x "$reader2" ]; }; }; then
-  echo "usage: replay-states.sh <BSI clone> <formguard binary> [<factbook reader> [<second reader>]]" >&2
+if [ -z "$bsi" ] || [ -z "$guard" ] || { [ "$bsi" != --freigabe ] && [ ! -d "$bsi/.git" ]; } || [ ! -x "$guard" ] || { [ -n "$reader" ] && [ ! -x "$reader" ]; } || { [ -n "$reader2" ] && { [ -z "$reader" ] || [ ! -x "$reader2" ]; }; }; then
+  echo "usage: replay-states.sh <BSI clone | --freigabe> <formguard binary> [<factbook reader> [<second reader>]]" >&2
   exit 2
 fi
 case "$guard" in /*) ;; *) guard="$PWD/$guard" ;; esac
@@ -41,12 +46,19 @@ head=$(cat "$top/conformance/bsi-head") || exit 2
 catalog='control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json'
 namespaces='documentation/namespaces'
 
+if [ "$bsi" = --freigabe ]; then
+  repo="$top"
+  prefix='conformance/states/freigabe/'
+else
+  repo="$bsi"
+  prefix=''
+fi
 # A shallow clone would silently drop older states.
-if [ "$(git -C "$bsi" rev-parse --is-shallow-repository)" = true ]; then
-  echo "replay: $bsi is a shallow clone, older states would be missing" >&2
+if [ "$(git -C "$repo" rev-parse --is-shallow-repository)" = true ]; then
+  echo "replay: $repo is a shallow clone, older states would be missing" >&2
   exit 2
 fi
-git -C "$bsi" cat-file -e "$head^{commit}" 2>/dev/null || { echo "replay: $head not in $bsi" >&2; exit 2; }
+[ "$bsi" = --freigabe ] || git -C "$bsi" cat-file -e "$head^{commit}" 2>/dev/null || { echo "replay: $head not in $bsi" >&2; exit 2; }
 
 keep="${FACTBOOK_OUT:-}"
 if [ -n "$keep" ]; then
@@ -62,19 +74,30 @@ accepted="$work/accepted.json"
 : > "$work/stops"
 : > "$work/vectors"
 
-# --full-history: no state may be dropped by history simplification at merges.
-states=$(git -C "$bsi" log --full-history --no-merges --format=%H --reverse "$head" -- "$catalog" "$namespaces")
-[ -n "$states" ] || { echo "replay: no states found" >&2; exit 2; }
+# Each state as "<commit to read from> <BSI commit>"; the two differ only with --freigabe.
+if [ "$bsi" = --freigabe ]; then
+  : > "$work/list"
+  for k in $(git -C "$top" log --reverse --format=%H -- "${prefix}freigabe.json"); do
+    # freigabe.json is in canonical form (docs/spec/freigabe-v1.md), one field per line.
+    c=$(git -C "$top" show "$k:${prefix}freigabe.json" | sed -n 's/^  "bsi_commit": "\([0-9a-f]\{40\}\)",$/\1/p')
+    [ -n "$c" ] || { echo "replay: no bsi_commit in freigabe.json at $k" >&2; exit 2; }
+    echo "$k $c" >> "$work/list"
+  done
+else
+  # --full-history: no state may be dropped by history simplification at merges.
+  git -C "$bsi" log --full-history --no-merges --format='%H %H' --reverse "$head" -- "$catalog" "$namespaces" > "$work/list" || exit 2
+fi
+[ -s "$work/list" ] || { echo "replay: no states found" >&2; exit 2; }
 count=0
-for c in $states; do
+while read -r k c; do
   count=$((count + 1))
   dir="$work/$c"
   mkdir -p "$dir/ns" || exit 2
-  git -C "$bsi" show "$c:$catalog" > "$dir/cat.json" || exit 2
+  git -C "$repo" show "$k:$prefix$catalog" > "$dir/cat.json" || exit 2
   # Every file of the namespace directory, not only CSV: the guard lists them all.
-  git -C "$bsi" ls-tree --name-only "$c" "$namespaces/" > "$dir/files" || exit 2
+  git -C "$repo" ls-tree --name-only "$k" "$prefix$namespaces/" > "$dir/files" || exit 2
   while IFS= read -r f; do
-    git -C "$bsi" show "$c:$f" > "$dir/ns/$(basename "$f")" || exit 2
+    git -C "$repo" show "$k:$f" > "$dir/ns/$(basename "$f")" || exit 2
   done < "$dir/files"
   if [ -f "$accepted" ]; then
     "$guard" check -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" > "$dir/report"
@@ -95,7 +118,12 @@ for c in $states; do
       echo "$c $fb1 ${sum%% *}" >> "$work/vectors"
       if [ -n "$keep" ]; then
         cp "$dir/faktenbuch.jsonl" "$keep/$c.jsonl" || exit 2
-        echo "$c $(git -C "$bsi" log -1 --format=%cs "$c") $fb1" >> "$keep/states.tsv"
+        if [ "$bsi" = --freigabe ]; then
+          day=$(git -C "$top" show "$k:${prefix}freigabe.json" | sed -n 's/^  "bsi_datum": "\([0-9-]\{10\}\)T.*$/\1/p')
+        else
+          day=$(git -C "$bsi" log -1 --format=%cs "$c")
+        fi
+        echo "$c $day $fb1" >> "$keep/states.tsv"
       fi
       echo "    fact book: $fb1"
       if [ -n "$reader2" ]; then
@@ -115,7 +143,7 @@ for c in $states; do
       reader_failed=1
     fi
   fi
-done
+done < "$work/list"
 
 status=0
 if [ "${reader_failed:-0}" -eq 1 ]; then
