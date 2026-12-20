@@ -1,8 +1,8 @@
 {
   "format": 1,
   "bsi_repository": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
-  "bsi_commit": "f0edb1b9f67323264d463894bf051d498e526764",
-  "bsi_datum": "2026-08-13T11:44:11+02:00",
+  "bsi_commit": "4e4a0adb240984f2f8f1f88f71e1ba1d57eedd5e",
+  "bsi_datum": "2026-08-20T08:06:25Z",
   "fb1": "fb1:8f406bb346741e56e4d7d777ab8ae60df527ec0bf6b3dfd8ea7b57389e319b79",
   "ruhefrist_stunden": 12,
   "ruhefrist_erfuellt": true,
@@ -15,9 +15,9 @@
   "dateien": [
     {
       "pfad": "control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json",
-      "groesse": 5399451,
-      "blob": "a2eadef093ad3394b19ee9095da4ada8ac2628f9",
-      "sha256": "29607ac0d3921c83af4c5435335f59c072b8d7be35e1818175dc3f92c59ac6e9"
+      "groesse": 5399776,
+      "blob": "6dc35bfb23c45e40d0275d93428b063816fb967e",
+      "sha256": "4503a2e5b4a8c03333d1b27b42a754278542ca458cfa142cc0288cf761e343f4"
     },
     {
       "pfad": "control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json",
