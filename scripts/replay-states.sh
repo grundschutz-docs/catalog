@@ -1,7 +1,8 @@
 #!/bin/sh
 # Replays every BSI state through the form guard and checks two things:
 #   1. it stops at exactly the commits in conformance/states/expected-stops,
-#   2. the union of all states equals conformance/states/accepted-form.json.
+#   2. the shape after accepting every state equals conformance/states/accepted-form.json
+#      (the last state, and in "earlier" what the states before it had; ADR 0004).
 #
 # The states are the commits that changed an input: the catalog file or a
 # file in the namespace directory (a catalog commit can come before the
@@ -130,7 +131,7 @@ if ! diff -u "$top/conformance/states/expected-stops" "$work/stops"; then
 fi
 if ! diff -u "$top/conformance/states/accepted-form.json" "$accepted" > "$work/form.diff"; then
   head -40 "$work/form.diff"
-  echo "replay: the union of all states differs from conformance/states/accepted-form.json" >&2
+  echo "replay: the accepted shape after all states differs from conformance/states/accepted-form.json" >&2
   status=1
 fi
 [ "$status" -eq 0 ] && echo "replay: $count states, stops and accepted shape as expected${reader:+, every state read into a fact book${reader2:+ by two readers, byte-identical}}"

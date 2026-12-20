@@ -10,27 +10,39 @@
 //	                                      micro-syntax found in the texts at a path,
 //	                                      and "combining" for combining marks (texts
 //	                                      must be NFC, readers do not normalise)
+//	control.parts[statement].prose char=U+00AD
+//	                                      a character in the texts at a path: printable
+//	                                      ASCII is left out, the letters of Latin-1 are
+//	                                      one class (char=Latin-1), everything else is
+//	                                      named by its code point
 //	control.props[sec_level] value=...    a value of a closed enumeration
 //	control.props[sec_level] ns=...       the namespace a prop refers to
 //	control has subcontrol                which element contains which
 //	csv practices.csv columns=...         the header of a namespace CSV file
+//	csv practices.csv column Kürzel char=U+00AD
+//	                                      a character in the cells of a CSV column
 //	file practices.csv                    a file in the namespace directory
 //
 // A path is abstract: props and parts are told apart by their name, links by
 // their rel. Elements are practice (top-level group), group, control and
 // subcontrol.
 //
-// A state stops when one of these holds:
-//   - a statement about catalog content is not in the accepted shape (the
-//     union of every shape a person has accepted), for example a mix of old and
-//     new identifiers, which forms a new set in "shapes=";
-//   - a required field is missing: a path every element of its kind had in
-//     every accepted state, or a namespace file every accepted state had;
+// A state is compared with the last state a person has accepted (ADR 0004). It
+// stops when one of these holds:
+//   - a statement about catalog content is not in the last accepted state, for
+//     example a mix of old and new identifiers, which forms a new set in
+//     "shapes=". The report says "back" for a statement an earlier accepted
+//     state had, and "new" for one no accepted state had;
+//   - a character statement is new: characters come and go with the text, so
+//     one that any accepted state had at its path does not stop;
+//   - a required field is missing: a path every element of its kind had in the
+//     last accepted state, or a namespace file it had;
 //   - an integrity check fails: duplicate ids, a placeholder that names no
 //     parameter of its element, a link fragment that names no element.
 //
-// Statements that disappear are reported but do not stop on their own;
-// required fields cover the ones that matter.
+// Enumerations, once found, stay enumerations. Statements that disappear are
+// reported but do not stop on their own; required fields cover the ones that
+// matter.
 package form
 
 import (
@@ -43,8 +55,9 @@ import (
 	"unicode"
 )
 
-// FormatVersion is the version of the accepted-shape file.
-const FormatVersion = 1
+// FormatVersion is the version of the accepted-shape file. Format 1 held the
+// union of all accepted states (before ADR 0004).
+const FormatVersion = 2
 
 // EnumMax is the largest number of distinct values for which a prop is treated
 // as a closed enumeration when it is seen for the first time. Once a prop has
@@ -64,17 +77,21 @@ var markers = []struct{ name, text string }{
 	{"pipe", "|"},
 }
 
-// Form is the shape of one or more catalog states.
+// Form is the shape of a catalog state. As an accepted shape it is the shape
+// of the last accepted state, with the statements of all earlier accepted
+// states that it does not have in Earlier.
 type Form struct {
 	Format     int      `json:"format"`
 	Enums      []string `json:"enums"`
 	Required   []string `json:"required"`
 	Statements []string `json:"statements"`
+	Earlier    []string `json:"earlier"`
 
 	// Only for a derived state, not stored:
-	present  map[string]int // presence token -> number of elements (or files) that have it
-	total    map[string]int // kind -> number of elements
-	problems []string       // integrity problems
+	present  map[string]int  // presence token -> number of elements (or files) that have it
+	total    map[string]int  // kind -> number of elements
+	problems []string        // integrity problems
+	chars    map[string]bool // the character statements among Statements
 }
 
 // Report is the difference between an accepted shape and a current one.
@@ -99,10 +116,11 @@ func Relevant(s string) bool {
 
 // Namespace describes the namespace directory of a state.
 type Namespace struct {
-	Files   []string            // every file name in the directory
-	Dirs    []string            // every subdirectory name
-	Headers map[string][]string // CSV file name -> header
-	Rows    map[string]int      // CSV file name -> number of data rows
+	Files   []string              // every file name in the directory
+	Dirs    []string              // every subdirectory name
+	Headers map[string][]string   // CSV file name -> header
+	Rows    map[string]int        // CSV file name -> number of data rows
+	Cells   map[string][][]string // CSV file name -> data rows, for the character profile
 }
 
 // Derive returns the shape of a decoded catalog document and its namespace
@@ -121,6 +139,8 @@ func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 		shapes:     map[string]map[string]bool{},
 		marks:      map[string]map[string]bool{},
 		values:     map[string]map[string]bool{},
+		chars:      map[string]map[string]bool{},
+		classes:    map[rune]string{},
 		present:    map[string]int{},
 		total:      map[string]int{},
 		ids:        map[string]int{},
@@ -163,11 +183,26 @@ func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 		if ns.Rows[name] > 0 {
 			d.present["csv "+name+" has rows"] = 1
 		}
+		for _, row := range ns.Cells[name] {
+			for i, cell := range row {
+				if i < len(cols) {
+					d.profile("csv "+name+" column "+cols[i], cell)
+				}
+			}
+		}
 	}
 	d.total["file"] = 1
 	d.total["csv"] = 1
 
-	var required []string
+	chars := map[string]bool{}
+	for path, set := range d.chars {
+		for c := range set {
+			chars[path+" char="+c] = true
+			d.statements[path+" char="+c] = true
+		}
+	}
+
+	required := []string{}
 	for token, n := range d.present {
 		if n == d.total[kindOf(token)] {
 			required = append(required, token)
@@ -177,7 +212,7 @@ func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 	sort.Strings(d.problems)
 	return &Form{
 		Format: FormatVersion, Enums: sortedKeys(enums), Required: required, Statements: sortedKeys(d.statements),
-		present: d.present, total: d.total, problems: d.problems,
+		Earlier: []string{}, present: d.present, total: d.total, problems: d.problems, chars: chars,
 	}, nil
 }
 
@@ -199,14 +234,23 @@ func Compare(accepted, current *Form) Report {
 		}
 	}
 	acc := set(accepted.Statements)
+	earlier := set(accepted.Earlier)
 	cur := set(current.Statements)
 	for _, s := range current.Statements {
-		if !acc[s] {
-			if Relevant(s) {
-				r.Stop = append(r.Stop, "new "+s)
-			} else {
-				r.Info = append(r.Info, "new "+s)
+		if acc[s] {
+			continue
+		}
+		label := "new "
+		if earlier[s] {
+			if current.chars[s] {
+				continue
 			}
+			label = "back "
+		}
+		if Relevant(s) {
+			r.Stop = append(r.Stop, label+s)
+		} else {
+			r.Info = append(r.Info, label+s)
 		}
 	}
 	for _, s := range accepted.Statements {
@@ -217,31 +261,27 @@ func Compare(accepted, current *Form) Report {
 	return r
 }
 
-// Accept returns the shape after a person has accepted current: the union of
-// the statements and enumerations, and the required fields both have. The
-// first state ever accepted brings its own required fields.
+// Accept returns the shape after a person has accepted current: its own
+// statements and required fields, the enumerations of both, and in Earlier
+// every statement an accepted state had that current does not have.
 func Accept(accepted, current *Form) *Form {
-	first := len(accepted.Statements) == 0
-	st := set(accepted.Statements)
-	for _, s := range current.Statements {
-		st[s] = true
+	cur := set(current.Statements)
+	earlier := map[string]bool{}
+	for _, list := range [][]string{accepted.Statements, accepted.Earlier} {
+		for _, s := range list {
+			if !cur[s] {
+				earlier[s] = true
+			}
+		}
 	}
 	en := set(accepted.Enums)
 	for _, e := range current.Enums {
 		en[e] = true
 	}
-	req := map[string]bool{}
-	cur := set(current.Required)
-	if first {
-		req = cur
-	} else {
-		for _, t := range accepted.Required {
-			if cur[t] {
-				req[t] = true
-			}
-		}
+	return &Form{
+		Format: FormatVersion, Enums: sortedKeys(en), Required: sortedKeys(set(current.Required)),
+		Statements: sortedKeys(cur), Earlier: sortedKeys(earlier),
 	}
-	return &Form{Format: FormatVersion, Enums: sortedKeys(en), Required: sortedKeys(req), Statements: sortedKeys(st)}
 }
 
 // Parse reads an accepted-shape file.
@@ -252,8 +292,14 @@ func Parse(data []byte) (*Form, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("accepted shape: %w", err)
 	}
+	if f.Format == 1 {
+		return nil, errors.New("accepted shape: format 1 holds the union of all states (before ADR 0004); rebuild it by replaying the states")
+	}
 	if f.Format != FormatVersion {
 		return nil, fmt.Errorf("accepted shape: format %d, expected %d", f.Format, FormatVersion)
+	}
+	if f.Enums == nil || f.Required == nil || f.Statements == nil || f.Earlier == nil {
+		return nil, errors.New("accepted shape: enums, required, statements and earlier must all be present")
 	}
 	return &f, nil
 }
@@ -274,6 +320,8 @@ type deriver struct {
 	shapes     map[string]map[string]bool // path -> kinds of value in this state
 	marks      map[string]map[string]bool // path -> markers in this state
 	values     map[string]map[string]bool // prop path -> values
+	chars      map[string]map[string]bool // path -> character classes in this state
+	classes    map[rune]string            // cache of charClass
 	present    map[string]int             // path -> elements that have it
 	total      map[string]int             // kind -> elements
 	ids        map[string]int             // element id -> occurrences
@@ -374,6 +422,7 @@ func (d *deriver) fields(x any, path string, counts map[string]int, top bool) {
 			if strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Mn, r) }) {
 				add(d.marks, path, "combining")
 			}
+			d.profile(path, s)
 			if path == "catalog.metadata.oscal-version" {
 				d.statements[path+" value="+s] = true
 			}
@@ -566,6 +615,35 @@ func shape(v any) string {
 		return "text"
 	}
 	return fmt.Sprintf("unknown-%T", v)
+}
+
+// profile records the characters of s at path, except printable ASCII.
+func (d *deriver) profile(path, s string) {
+	for _, r := range s {
+		if r >= 0x20 && r <= 0x7e {
+			continue
+		}
+		c, ok := d.classes[r]
+		if !ok {
+			c = charClass(r)
+			d.classes[r] = c
+		}
+		add(d.chars, path, c)
+	}
+}
+
+// charClass names a character outside printable ASCII. The letters of
+// Latin-1 (U+00C0 to U+00FF without × and ÷: umlauts, ß, accented letters)
+// form one class, so that a German word with an umlaut new to a path does not
+// stop. Everything else is named by its code point: letters of other scripts
+// and look-alikes of ASCII (U+01C0, U+0131, U+FF21, U+FB01), marks, spaces, control and
+// format characters. A range, not a Unicode property: the rule does not
+// depend on the Unicode version or on a script table (ADR 0004).
+func charClass(r rune) string {
+	if r >= 0xc0 && r <= 0xff && r != 0xd7 && r != 0xf7 {
+		return "Latin-1"
+	}
+	return fmt.Sprintf("U+%04X", r)
 }
 
 func add(m map[string]map[string]bool, key, val string) {

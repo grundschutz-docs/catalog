@@ -143,7 +143,7 @@ func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, er
 // readNamespace lists every entry of the namespace directory and reads each CSV
 // file completely: every row must have as many fields as the header.
 func readNamespace(dir string) (form.Namespace, error) {
-	ns := form.Namespace{Headers: map[string][]string{}, Rows: map[string]int{}}
+	ns := form.Namespace{Headers: map[string][]string{}, Rows: map[string]int{}, Cells: map[string][][]string{}}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ns, err
@@ -174,6 +174,7 @@ func readNamespace(dir string) (form.Namespace, error) {
 		}
 		ns.Headers[name] = records[0]
 		ns.Rows[name] = len(records) - 1
+		ns.Cells[name] = records[1:]
 	}
 	if len(ns.Files) == 0 {
 		return ns, fmt.Errorf("%s: no files", dir)
