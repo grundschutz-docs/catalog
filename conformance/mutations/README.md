@@ -60,8 +60,16 @@ the required fields of the last state); the rule for combining marks two. That r
 since the character profile also sees the mark (`char=U+0308`), but its reason (`marks=combining`) is the one that
 tells a person the text is not NFC.
 
+The fingerprint is taken over what a reason says about the rule, not about the content of the base state: before
+hashing, "present in 656 of 657" becomes "present in some" (and "present in 0 of 657" becomes "present in none"),
+UUIDs become `<uuid>`, readable identifiers such as `BES.2.2` become `<id>`, and repeated lines count once. Measured on
+2026-12-20 with the base state minus one requirement (GC.8.1): without this, 7 of 87 fingerprints moved; with it, none
+did, and switching off a rule changes exactly as many outcomes as before.
+
 The outcomes belong to one base state, the newest released BSI state in `conformance/states/freigabe/` (ADR 0005).
-When a new state is released, run the script, read every difference, and then replace the expected file.
+When a new state is released with the same form, the outcomes should not move. If they do, or if a mutation raises
+because the BSI changed what it targets, the run fails: read every difference, adapt the mutation if needed, and
+then replace the expected file.
 
 ## Contract of `attacks.py`
 
