@@ -77,7 +77,8 @@ accepted="$work/accepted.json"
 # Each state as "<commit to read from> <BSI commit>"; the two differ only with --freigabe.
 if [ "$bsi" = --freigabe ]; then
   : > "$work/list"
-  for k in $(git -C "$top" log --reverse --format=%H -- "${prefix}freigabe.json"); do
+  # --full-history: Git would otherwise drop a commit whose change a later one undoes.
+  for k in $(git -C "$top" log --reverse --topo-order --full-history --no-merges --format=%H -- "${prefix}freigabe.json"); do
     # freigabe.json is in canonical form (docs/spec/freigabe-v1.md), one field per line.
     c=$(git -C "$top" show "$k:${prefix}freigabe.json" | sed -n 's/^  "bsi_commit": "\([0-9a-f]\{40\}\)",$/\1/p')
     [ -n "$c" ] || { echo "replay: no bsi_commit in freigabe.json at $k" >&2; exit 2; }

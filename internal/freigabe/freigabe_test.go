@@ -326,3 +326,117 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Rules that the tests above do not reach on their own: each case changes one
+// thing and expects the message of exactly that rule.
+func TestCheckEveryField(t *testing.T) {
+	r := newBSI(t)
+	c := r.commit(0, "first")
+	cases := []struct {
+		name string
+		edit func(string) string
+		want string
+	}{
+		{"SHA-256 only", func(s string) string { return replaceSHA(s) }, "SHA-256"},
+		{"size only", func(s string) string { return strings.Replace(s, `"groesse": 14,`, `"groesse": 15,`, 1) }, "bytes, freigabe.json says"},
+		{"format", func(s string) string { return strings.Replace(s, `"format": 1,`, `"format": 2,`, 1) }, "format 2"},
+		{"settle hours", func(s string) string {
+			return strings.Replace(s, `"ruhefrist_stunden": 12,`, `"ruhefrist_stunden": 1,`, 1)
+		}, "ruhefrist_stunden"},
+		{"settle fields without settle", func(s string) string {
+			return strings.Replace(s, `"abgeloest_nach_minuten": null,`, `"abgeloest_nach_minuten": 3,`, 1)
+		}, "must be null"},
+		{"listed twice", func(s string) string { return duplicateFirstFile(s) }, "listed twice"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, dir := r.released(c)
+			editJSON(t, dir, tc.edit)
+			if p := strings.Join(Check(dir, fakeFB1), "\n"); !strings.Contains(p, tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, p)
+			}
+		})
+	}
+	// A link that is not listed, anywhere in the folder.
+	_, dir := r.released(c)
+	must(t, os.Symlink(".", filepath.Join(dir, "loop")))
+	if p := strings.Join(Check(dir, fakeFB1), "\n"); !strings.Contains(p, "a link") {
+		t.Fatalf("an unlisted link was not found: %v", p)
+	}
+}
+
+func TestCheckFieldsCounts(t *testing.T) {
+	f := &Freigabe{Format: Format, BSIRepository: Repository, BSICommit: strings.Repeat("a", 40), BSIDatum: "2026-12-18T09:16:16+01:00",
+		FB1: "fb1:" + strings.Repeat("b", 64), RuhefristStunden: RuhefristStunden, RuhefristErfuellt: true,
+		Urheber: Urheber, Lizenz: Lizenz, LizenzURL: LizenzURL}
+	d := func(p string) Datei {
+		return Datei{Pfad: p, Groesse: 1, Blob: strings.Repeat("c", 40), SHA256: strings.Repeat("d", 64)}
+	}
+	f.Dateien = []Datei{d(CatalogPath), d(NamespaceDir + "/a.csv")}
+	if p := strings.Join(checkFields(f), "\n"); !strings.Contains(p, "0 mapping") {
+		t.Fatalf("a missing mapping file was not found: %v", p)
+	}
+	f.Dateien = []Datei{d(CatalogPath), d(MappingPath)}
+	for i := 0; i < MaxFiles; i++ {
+		f.Dateien = append(f.Dateien, d(fmt.Sprintf("%s/f%03d.csv", NamespaceDir, i)))
+	}
+	if p := strings.Join(checkFields(f), "\n"); !strings.Contains(p, "expected 1 to 64") {
+		t.Fatalf("too many files were not found: %v", p)
+	}
+	f.Dateien = []Datei{d(CatalogPath), d(MappingPath), d(NamespaceDir + "/b.csv"), d(NamespaceDir + "/a.csv")}
+	if p := strings.Join(checkFields(f), "\n"); !strings.Contains(p, "not sorted") {
+		t.Fatalf("unsorted files were not found: %v", p)
+	}
+}
+
+func TestCheckModesAndAttributes(t *testing.T) {
+	ls := "100644 aaaa 0\tconformance/states/freigabe/a\n100755 bbbb 0\tconformance/states/freigabe/b\n" +
+		"120000 cccc 0\tconformance/states/freigabe/c\n160000 dddd 0\tconformance/states/freigabe/d\n"
+	if p := CheckModes([]byte(ls)); len(p) != 3 {
+		t.Fatalf("want 3 wrong modes (100755, 120000, 160000), got %v", p)
+	}
+	ok := "f\x00text\x00unset\x00f\x00eol\x00unspecified\x00f\x00filter\x00unspecified\x00"
+	if p := CheckAttributes([]byte(ok)); p != nil {
+		t.Fatalf("our own attributes were refused: %v", p)
+	}
+	for _, bad := range []string{
+		"f\x00text\x00set\x00", "f\x00text\x00unspecified\x00", "f\x00eol\x00crlf\x00", "f\x00filter\x00lfs\x00",
+		"f\x00working-tree-encoding\x00UTF-16\x00", "f\x00ident\x00set\x00",
+	} {
+		if p := CheckAttributes([]byte(bad)); len(p) != 1 {
+			t.Errorf("%q: want one problem, got %v", bad, p)
+		}
+	}
+}
+
+func TestCompareDateAndExtraFile(t *testing.T) {
+	r := newBSI(t)
+	c := r.commit(0, "first")
+	f, _ := r.released(c)
+	wrong := *f
+	wrong.BSIDatum = "2020-01-01T00:00:00Z"
+	if p := strings.Join(Compare(r.git, &wrong, "main", nil, false, later), "\n"); !strings.Contains(p, "bsi_datum") {
+		t.Fatalf("a wrong date was not found: %v", p)
+	}
+	extra := *f
+	extra.Dateien = append(append([]Datei(nil), f.Dateien...), Datei{Pfad: NamespaceDir + "/zz.csv", Blob: strings.Repeat("e", 40)})
+	if p := strings.Join(Compare(r.git, &extra, "main", nil, false, later), "\n"); !strings.Contains(p, "not an input at") {
+		t.Fatalf("a listed file that the BSI does not have was not found: %v", p)
+	}
+}
+
+func replaceSHA(s string) string {
+	i := strings.Index(s, `"sha256": "`)
+	if i < 0 {
+		return s
+	}
+	i += len(`"sha256": "`)
+	return s[:i] + strings.Repeat("0", 64) + s[i+64:]
+}
+
+// duplicateFirstFile repeats the first entry of "dateien".
+func duplicateFirstFile(s string) string {
+	start := strings.Index(s, "    {\n")
+	end := strings.Index(s[start:], "    },\n") + start + len("    },\n")
+	return s[:start] + s[start:end] + s[start:]
+}
