@@ -104,12 +104,16 @@ objects, not from the working tree) and on the working tree:
 - no other file is in the folder;
 - the fact book of these files has the listed `fb1`;
 - no Git attribute lets Git change the bytes of a listed file: `text` is unset (`.gitattributes` holds
-  `conformance/states/freigabe/** -text`), and `eol`, `filter`, `working-tree-encoding` and `ident` are unspecified.
+  `conformance/states/freigabe/** -text`), and `eol`, `filter`, `working-tree-encoding`, `ident`, `export-subst` and
+  `export-ignore` are unspecified;
+- no path in the repository differs from a path in the folder, or from the folder itself, only in upper and lower
+  case: on a case-insensitive file system it would replace a released file.
 
 With the BSI repository, for a pull request and for every push to `main` (`freigabe abgleichen`): every commit since
-the base that changes the folder or `.gitattributes`, oldest first, with the full history, so that a merge or a later
-commit cannot hide one. Each is checked as above; one that releases a new state (its `freigabe.json` differs from the
-state before) is also compared:
+the base that changes the folder or `.gitattributes`, oldest first, with the full history and including merges (a merge
+can change the folder itself), so that no commit is hidden. Each is checked as above; one that releases a new state
+(its `freigabe.json` differs from the state before) is also compared. Whatever the history, the end state counts as
+well: the folder at `HEAD` is checked, and compared if its `freigabe.json` differs from the one at the base:
 
 - `bsi_commit` is reachable from the BSI's `main`;
 - it is a descendant of the `bsi_commit` of the state before;

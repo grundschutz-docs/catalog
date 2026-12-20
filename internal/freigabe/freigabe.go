@@ -329,10 +329,38 @@ func CheckModes(lsFiles []byte) []string {
 	return problems
 }
 
+// CheckCase checks the output of `git ls-tree -r -z --name-only <commit>`: no
+// path may differ from a path in the folder only in upper and lower case, or
+// lie under a directory that differs from the folder only in case; on a
+// case-insensitive file system it would replace a released file.
+func CheckCase(lsTree []byte) []string {
+	var problems []string
+	prefix := Dir + "/"
+	seen := map[string]string{}
+	for _, p := range strings.Split(strings.TrimSuffix(string(lsTree), "\x00"), "\x00") {
+		if p == "" {
+			continue
+		}
+		low := strings.ToLower(p)
+		if strings.HasPrefix(low, prefix) && !strings.HasPrefix(p, prefix) {
+			problems = append(problems, fmt.Sprintf("%q differs from %s only in case", p, Dir))
+			continue
+		}
+		if strings.HasPrefix(p, prefix) {
+			if other, ok := seen[low]; ok {
+				problems = append(problems, fmt.Sprintf("%q and %q differ only in case", other, p))
+			}
+			seen[low] = p
+		}
+	}
+	return problems
+}
+
 // CheckAttributes checks the output of `git check-attr -z text eol filter
-// working-tree-encoding ident -- <files>`: no attribute may let Git change the
-// bytes of a released file on checkout or commit. text must be unset (the
-// "-text" in .gitattributes), the others unspecified.
+// working-tree-encoding ident export-subst export-ignore -- <files>`: no
+// attribute may let Git change the bytes of a released file on checkout,
+// commit or archive download. text must be unset (the "-text" in
+// .gitattributes), the others unspecified.
 func CheckAttributes(out []byte) []string {
 	var problems []string
 	f := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")

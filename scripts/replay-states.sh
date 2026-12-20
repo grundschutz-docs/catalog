@@ -84,6 +84,12 @@ if [ "$bsi" = --freigabe ]; then
     [ -n "$c" ] || { echo "replay: no bsi_commit in freigabe.json at $k" >&2; exit 2; }
     echo "$k $c" >> "$work/list"
   done
+  # The newest state read must be the one at HEAD; one that only a merge brought would not be replayed.
+  last=$(tail -1 "$work/list" | cut -d' ' -f1)
+  if [ -n "$last" ] && [ "$(git -C "$top" rev-parse "$last:${prefix}freigabe.json")" != "$(git -C "$top" rev-parse "HEAD:${prefix}freigabe.json")" ]; then
+    echo "replay: the released state at HEAD is not the newest one in the history (brought in by a merge?)" >&2
+    exit 2
+  fi
 else
   # --full-history: no state may be dropped by history simplification at merges.
   git -C "$bsi" log --full-history --no-merges --format='%H %H' --reverse "$head" -- "$catalog" "$namespaces" > "$work/list" || exit 2
