@@ -1,0 +1,149 @@
+package freigabe
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Urteil is what the daily run decides about the BSI's newest state (ADR 0005,
+// point 6). Only "freigabe" goes on to the form guard, the readers and the
+// mutations harness; every "halt-" opens an issue for a person.
+type Urteil string
+
+const (
+	Nichts       Urteil = "nichts"        // no input changed since the released state
+	Warten       Urteil = "warten"        // the newest change is younger than the settle time
+	HaltMapping  Urteil = "halt-mapping"  // the mapping file changed; it has no form check yet
+	HaltHistorie Urteil = "halt-historie" // the released commit is no longer on the BSI's main
+	Freigeben    Urteil = "freigabe"      // a candidate for release
+)
+
+// Kandidat is the outcome of FindCandidate.
+type Kandidat struct {
+	Urteil  Urteil `json:"urteil"`
+	Vorher  string `json:"vorher"`            // BSI commit of the released state
+	Commit  string `json:"commit,omitempty"`  // the newest input change, if any
+	Datum   string `json:"datum,omitempty"`   // its committer date
+	Minuten int64  `json:"minuten,omitempty"` // its age in minutes at the time of the run
+	Grund   string `json:"grund"`             // one sentence for the log and the issue
+}
+
+// FindCandidate looks at the BSI's main as ref and decides what to do with
+// it, measured against the released state current.
+//
+// The candidate is the newest commit on the first-parent line of ref that
+// changes an input: what the BSI published on its main. The BSI works on
+// branches and merges them; commits on a branch were never the state of main
+// on their own (the seven backfilled states with ruhefrist_erfuellt false are
+// exactly those). If the candidate's inputs are byte for byte the released
+// ones, there is nothing to release.
+func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandidat, error) {
+	k := Kandidat{Vorher: current.BSICommit}
+	ok, err := isAncestor(git, current.BSICommit, ref)
+	if err != nil {
+		return k, err
+	}
+	if !ok {
+		k.Urteil = HaltHistorie
+		k.Grund = fmt.Sprintf("the released BSI commit %s is not on the BSI's %s any more; its history was rewritten", short(current.BSICommit), ref)
+		return k, nil
+	}
+	args := append([]string{"log", "-1", "--first-parent", "--format=%H %ct %cI", ref, "--"}, Inputs...)
+	out, err := git(args...)
+	if err != nil {
+		return k, err
+	}
+	f := strings.Fields(strings.TrimSpace(string(out)))
+	if len(f) != 3 {
+		return k, fmt.Errorf("unexpected git log line %q", strings.TrimSpace(string(out)))
+	}
+	t, err := strconv.ParseInt(f[1], 10, 64)
+	if err != nil {
+		return k, err
+	}
+	cand := f[0]
+	entries, err := tree(git, cand)
+	if err != nil {
+		return k, err
+	}
+	// The candidate's inputs must be the inputs at the tip of ref: it is the
+	// newest change of them on the first-parent line.
+	tip, err := tree(git, ref)
+	if err != nil {
+		return k, err
+	}
+	if !sameEntries(entries, tip) {
+		return k, fmt.Errorf("the inputs of %s differ from those at %s", short(cand), ref)
+	}
+	released := map[string]string{}
+	for _, d := range current.Dateien {
+		released[d.Pfad] = d.Blob
+	}
+	same := len(released) == len(entries)
+	for _, e := range entries {
+		if released[e.pfad] != e.blob {
+			same = false
+		}
+	}
+	if same {
+		k.Urteil = Nichts
+		k.Grund = fmt.Sprintf("the inputs on the BSI's %s are the released ones", ref)
+		return k, nil
+	}
+	if ok, err := isAncestor(git, current.BSICommit, cand); err != nil {
+		return k, err
+	} else if !ok {
+		k.Urteil = HaltHistorie
+		k.Grund = fmt.Sprintf("the newest change %s on the BSI's %s does not come after the released commit %s", short(cand), ref, short(current.BSICommit))
+		return k, nil
+	}
+	k.Commit, k.Datum = cand, f[2]
+	k.Minuten = (now.Unix() - t) / 60
+	if k.Minuten < -60 {
+		k.Urteil = HaltHistorie
+		k.Grund = fmt.Sprintf("the newest change %s has a committer date %d minutes in the future", short(cand), -k.Minuten)
+		return k, nil
+	}
+	if now.Unix()-t < RuhefristStunden*3600 {
+		k.Urteil = Warten
+		k.Grund = fmt.Sprintf("the newest input change %s is %d minutes old; the settle time is %d hours", short(cand), k.Minuten, RuhefristStunden)
+		return k, nil
+	}
+	if released[MappingPath] != "" {
+		for _, e := range entries {
+			if e.pfad == MappingPath && e.blob != released[MappingPath] {
+				k.Urteil = HaltMapping
+				k.Grund = fmt.Sprintf("the mapping file changed (blob %s, released %s); it has no form check yet, so a person checks it", short(e.blob), short(released[MappingPath]))
+				return k, nil
+			}
+		}
+	}
+	k.Urteil = Freigeben
+	k.Grund = fmt.Sprintf("the input change %s of %s has passed its settle time", short(cand), k.Datum)
+	return k, nil
+}
+
+func sameEntries(a, b []entry) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	m := map[string]string{}
+	for _, e := range a {
+		m[e.pfad] = e.blob
+	}
+	for _, e := range b {
+		if m[e.pfad] != e.blob {
+			return false
+		}
+	}
+	return true
+}
+
+func short(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}
