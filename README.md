@@ -77,9 +77,10 @@ How to read a fact book and get from a fact back to the BSI's wording: [`docs/us
 
 ## Status
 
-**Early, no release yet.** What exists: decisions as ADRs (in German) in [`docs/adr/`](docs/adr/), the form guard, the
-binding specification, both readers, the differential test, the test vectors and the release workflow. The first
-release follows; see [`CHANGELOG.md`](CHANGELOG.md).
+**Early, with a first release.** [v0.1.0](https://github.com/grundschutz-docs/catalog/releases/tag/v0.1.0) holds the
+fact books of all 20 BSI states from 27 July to 18 December 2026; [`CHANGELOG.md`](CHANGELOG.md) lists what each
+release contains. What exists: decisions as ADRs (in German) in [`docs/adr/`](docs/adr/), the form guard, the binding
+specification, both readers, the differential test, the test vectors and the release workflow.
 
 ## Licence
 
