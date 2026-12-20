@@ -1,0 +1,131 @@
+{
+  "format": 1,
+  "bsi_repository": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
+  "bsi_commit": "8f0bcd1fbb4f47a7bec911fc20118ce6e8ef4dad",
+  "bsi_datum": "2026-07-27T17:04:57+02:00",
+  "fb1": "fb1:78f79fefe9214285c93e5d1c8eb23f3abfc13a280aa965427623519b7ee024b4",
+  "ruhefrist_stunden": 12,
+  "ruhefrist_erfuellt": true,
+  "abgeloest_durch": null,
+  "abgeloest_nach_minuten": null,
+  "urheber": "Bundesamt für Sicherheit in der Informationstechnik (BSI)",
+  "lizenz": "CC-BY-SA-4.0",
+  "lizenz_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "veraendert": false,
+  "dateien": [
+    {
+      "pfad": "control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json",
+      "groesse": 5399453,
+      "blob": "b5dbd8f764e09735a024d2faa53f1628984f5886",
+      "sha256": "665620f1580169ececeb3044d9015946ac995a69224b9f1d5d4e08896cf189df"
+    },
+    {
+      "pfad": "control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json",
+      "groesse": 2775310,
+      "blob": "620e1ac84988b5915a12dc40607c0ac094a7cd80",
+      "sha256": "df7ea11261ace956a3ebb440f60928851a4815f5545775ac9b24e4d3d22f267f"
+    },
+    {
+      "pfad": "documentation/namespaces/action_words.csv",
+      "groesse": 18312,
+      "blob": "82b2863b27633768057b4352cbec4a46a341fff4",
+      "sha256": "de8139b4f6eccccc6b3da8bacb71daccbeac1fefa06e73d7120ba27111abd90a"
+    },
+    {
+      "pfad": "documentation/namespaces/basethreats.csv",
+      "groesse": 90981,
+      "blob": "ac40593010659591d421ce7a9c7c8124ca339dd5",
+      "sha256": "19a751f3c8e22b03341b0112a0856d4e103492639a5b5fd92f77e02a2a925895"
+    },
+    {
+      "pfad": "documentation/namespaces/dependency.txt",
+      "groesse": 373,
+      "blob": "079cc93a9c6363c8a5208c77845e93d0f9e1b723",
+      "sha256": "4ebf61a6276407d823a7da083c49b97cd76225385d8d412d64b788ef4d472a85"
+    },
+    {
+      "pfad": "documentation/namespaces/documentation_guidelines.csv",
+      "groesse": 36194,
+      "blob": "be57487167229942900e8e73420f847a80cf7def",
+      "sha256": "1f91d9d6a30d8326b7aa3d774c08b9d9d1633c5b8aa9eeb409d0f540f0c10529"
+    },
+    {
+      "pfad": "documentation/namespaces/effort_level.csv",
+      "groesse": 1818,
+      "blob": "9a81649eccfbd76c53edc1eb205d3a903d783a4c",
+      "sha256": "2483676dcd47b0b754ad3e7e78fac1d58d9370ffec9435d2af50566122535700"
+    },
+    {
+      "pfad": "documentation/namespaces/enhancement.txt",
+      "groesse": 115,
+      "blob": "0e7fa28402264c6227f4db391d9cab9a2e38ec0b",
+      "sha256": "a6bc6436342f769fc8e3277e631aef3ca51617cac252745a830d53b3d8eeaa58"
+    },
+    {
+      "pfad": "documentation/namespaces/modal_verbs.csv",
+      "groesse": 963,
+      "blob": "a9199070c22192576b80a2cc0b2db711caf4b48b",
+      "sha256": "3fc289d8b9ad34dc810f121deb2f16e39d7e27f0c8efa1b4b6e8e40bb4d708f2"
+    },
+    {
+      "pfad": "documentation/namespaces/practices.csv",
+      "groesse": 16918,
+      "blob": "865146ef4c1c8496baee3088d5feac9a0762229b",
+      "sha256": "0395994980f9a3392f71feca700d22621c5a3460b74bb2da0fc4095f9816bc2e"
+    },
+    {
+      "pfad": "documentation/namespaces/readme.md",
+      "groesse": 2164,
+      "blob": "fd83365adcff8ef5f139c9c650539c2442a0db97",
+      "sha256": "64a8ef73cde4d31ed4e6c065553cb2f8d4e4dacb12ca95431bf2aff320fd252c"
+    },
+    {
+      "pfad": "documentation/namespaces/related.txt",
+      "groesse": 1074,
+      "blob": "829f662487490c4e1426c8b70d99bc0dba5446e1",
+      "sha256": "e49a477a596905ff573cb645689add9e5c5aa81328c4a8782edd88e7fd7e9204"
+    },
+    {
+      "pfad": "documentation/namespaces/result.csv",
+      "groesse": 12426,
+      "blob": "74f883f1be065965857aa221f6630a5e57b05a16",
+      "sha256": "44dd21cedf0546aeffa2d6c059c08cd85b92f0b0ea0d5b960b21a0a42db8018d"
+    },
+    {
+      "pfad": "documentation/namespaces/security_level.csv",
+      "groesse": 90,
+      "blob": "5436e0863d60914dfa8334965e48162fa9b23f49",
+      "sha256": "d7799afe668a1bfdd8d95b300217ea53d342a2252399c811d3e3fabe0fa84abb"
+    },
+    {
+      "pfad": "documentation/namespaces/security_targets.csv",
+      "groesse": 2091,
+      "blob": "9ee2fd569d59eb59a4b8e9a63bcf3e3d7038fb93",
+      "sha256": "581c50bdf065a656b46dee2cde5c2e3f169e1c427983f667c479e04b6888ac82"
+    },
+    {
+      "pfad": "documentation/namespaces/security_targets_levels.csv",
+      "groesse": 314,
+      "blob": "ec48913866f0fd0991aceeb891be710d879a353c",
+      "sha256": "7d649d507583c7f829e9e0260c17702ae02de90898b3594e4c4f672dabc6ce41"
+    },
+    {
+      "pfad": "documentation/namespaces/tags.csv",
+      "groesse": 12156,
+      "blob": "a80d720d6b017305cf74887ef3d8976ca83c08c8",
+      "sha256": "b3ddfb36ce0a8bbb29dc42070307accfb0dac74c2b7c4f4a034d58dff3c8beeb"
+    },
+    {
+      "pfad": "documentation/namespaces/target_object_categories.csv",
+      "groesse": 20520,
+      "blob": "971d6a9e6d291fd09c4175e34df5352fd67b5985",
+      "sha256": "02bcc336040480745b10699880afa718de0444599d76ad8b7df6847c25a5edab"
+    },
+    {
+      "pfad": "documentation/namespaces/topics.csv",
+      "groesse": 56090,
+      "blob": "21ebf0b1d634d67871eafafbdf00440b4db1b45b",
+      "sha256": "3e153bec10d927fea666456452e484e92a87fbccf209758e984bea69e0ed592f"
+    }
+  ]
+}
