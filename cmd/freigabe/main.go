@@ -4,6 +4,8 @@
 //	freigabe erzeugen   -bsi DIR -commit SHA [-ref main]
 //	freigabe pruefen
 //	freigabe abgleichen -bsi DIR -seit COMMIT [-ref main]
+//	freigabe kandidat   -bsi DIR [-ref main] [-stand FILE]
+//	freigabe bericht    -alt DIR -neu DIR -body FILE -kommentar FILE
 //
 // erzeugen replaces the folder with the state of a BSI commit. pruefen checks
 // the folder as Git stores it at HEAD, and as it is in the working tree,
@@ -11,7 +13,11 @@
 // this repository) that changes the folder or .gitattributes, oldest first,
 // with the full history (a merge must not hide a commit); a commit that
 // releases a new state is compared with the BSI repository and with the state
-// before it, and the newest one must have passed its settle time.
+// before it, and the newest one must have passed its settle time. kandidat
+// prints, as JSON, what the daily run decides about the BSI's newest state
+// (internal/freigabe.FindCandidate), measured against the released state in
+// the folder or in FILE. bericht compares two released-state folders and
+// writes the body and the comment of a release pull request.
 //
 // Run from inside this repository. Exit codes: 0 as expected, 1 problems
 // found, 2 usage or setup error.
@@ -19,6 +25,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -52,7 +59,7 @@ func fb1(catalog []byte, namespaces map[string][]byte) (string, error) {
 }
 
 func run(args []string, stdout, stderr io.Writer, now time.Time) int {
-	usage := "usage: freigabe erzeugen -bsi DIR -commit SHA [-ref main] | pruefen | abgleichen -bsi DIR -seit COMMIT [-ref main]"
+	usage := "usage: freigabe erzeugen -bsi DIR -commit SHA [-ref main] | pruefen | abgleichen -bsi DIR -seit COMMIT [-ref main] | kandidat -bsi DIR [-ref main] [-stand FILE]"
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -64,6 +71,11 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 	commit := fs.String("commit", "", "BSI commit to release")
 	ref := fs.String("ref", "main", "the BSI's main branch in the clone")
 	seit := fs.String("seit", "", "commit of this repository after which released states are compared")
+	stand := fs.String("stand", "", "freigabe.json of the released state (default: the one in the folder)")
+	alt := fs.String("alt", "", "folder of the released state")
+	neu := fs.String("neu", "", "folder of the new state")
+	bodyOut := fs.String("body", "", "file for the pull request body")
+	commentOut := fs.String("kommentar", "", "file for the comment with the word diffs")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -114,6 +126,66 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 			problems = append(problems, "working tree: "+p)
 		}
 		return report(stdout, "pruefen", problems)
+
+	case "kandidat":
+		if *bsi == "" {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		p := *stand
+		if p == "" {
+			p = filepath.Join(dir, freigabe.FileName)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		cur, err := freigabe.Parse(data)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		git := freigabe.GitIn(*bsi)
+		if err := notShallow(git); err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		k, err := freigabe.FindCandidate(git, cur, *ref, now)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		out, _ := json.MarshalIndent(k, "", "  ")
+		fmt.Fprintln(stdout, string(out))
+		return 0
+
+	case "bericht":
+		if *alt == "" || *neu == "" || *bodyOut == "" || *commentOut == "" {
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+		oldBook, oldTexts, oldF, err := loadState(*alt)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %s: %v\n", *alt, err)
+			return 2
+		}
+		newBook, newTexts, newF, err := loadState(*neu)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %s: %v\n", *neu, err)
+			return 2
+		}
+		r := freigabe.BuildReport(oldBook, newBook, oldTexts, newTexts, oldF, newF)
+		if err := os.WriteFile(*bodyOut, []byte(r.Body), 0o644); err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		if err := os.WriteFile(*commentOut, []byte(r.Comment), 0o644); err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		fmt.Fprintf(stdout, "bericht: body %d, comment %d characters\n", len(r.Body), len(r.Comment))
+		return 0
 
 	case "abgleichen":
 		if *bsi == "" || *seit == "" {
@@ -301,6 +373,47 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 		}
 	}
 	return report(stdout, "abgleichen", problems)
+}
+
+// loadState reads a released-state folder: it must pass Check, and its fact
+// book and texts are built from its files.
+func loadState(dir string) ([]freigabe.Entry, map[string]map[string]string, *freigabe.Freigabe, error) {
+	if p := freigabe.Check(dir, fb1Func); len(p) > 0 {
+		return nil, nil, nil, fmt.Errorf("not a valid released state: %s", strings.Join(p, "; "))
+	}
+	data, err := os.ReadFile(filepath.Join(dir, freigabe.FileName))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	f, err := freigabe.Parse(data)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	catalog, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(freigabe.CatalogPath)))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ns := map[string][]byte{}
+	for _, d := range f.Dateien {
+		if name, ok := strings.CutPrefix(d.Pfad, freigabe.NamespaceDir+"/"); ok {
+			if ns[name], err = os.ReadFile(filepath.Join(dir, filepath.FromSlash(d.Pfad))); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+	}
+	book, err := factbook.Build(catalog, ns)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	entries := make([]freigabe.Entry, len(book.Entries))
+	for i, e := range book.Entries {
+		entries[i] = e
+	}
+	texts, err := freigabe.CatalogTexts(catalog)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return entries, texts, f, nil
 }
 
 // export writes the folder as it is at commit c into dir, file by file from
