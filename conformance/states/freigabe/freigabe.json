@@ -1,13 +1,13 @@
 {
   "format": 1,
   "bsi_repository": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
-  "bsi_commit": "0dd44424547b679ecb8fe7a9cee57260db96bbb6",
-  "bsi_datum": "2026-08-13T08:38:40Z",
+  "bsi_commit": "91a7e504f3e9918adfe2af884fcbad27ee26c1ef",
+  "bsi_datum": "2026-08-13T10:41:54+02:00",
   "fb1": "fb1:c3bdb4506b6691ba945ea2c4748d7ecd78130b916187d4ff3792f32b37cbce4c",
   "ruhefrist_stunden": 12,
   "ruhefrist_erfuellt": false,
-  "abgeloest_durch": "91a7e504f3e9918adfe2af884fcbad27ee26c1ef",
-  "abgeloest_nach_minuten": 3,
+  "abgeloest_durch": "f0edb1b9f67323264d463894bf051d498e526764",
+  "abgeloest_nach_minuten": 62,
   "urheber": "Bundesamt für Sicherheit in der Informationstechnik (BSI)",
   "lizenz": "CC-BY-SA-4.0",
   "lizenz_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -111,9 +111,9 @@
     },
     {
       "pfad": "documentation/namespaces/tags.csv",
-      "groesse": 12156,
-      "blob": "a80d720d6b017305cf74887ef3d8976ca83c08c8",
-      "sha256": "b3ddfb36ce0a8bbb29dc42070307accfb0dac74c2b7c4f4a034d58dff3c8beeb"
+      "groesse": 11561,
+      "blob": "ab5c508f64b5fb6a387fec03f9f1b5d09c8a61d2",
+      "sha256": "1e9070d09c7600492c78b13a8b50ddc0a9446be43ae24ffcdde606c2c7d0bbe4"
     },
     {
       "pfad": "documentation/namespaces/target_object_categories.csv",
@@ -123,9 +123,9 @@
     },
     {
       "pfad": "documentation/namespaces/topics.csv",
-      "groesse": 56090,
-      "blob": "21ebf0b1d634d67871eafafbdf00440b4db1b45b",
-      "sha256": "3e153bec10d927fea666456452e484e92a87fbccf209758e984bea69e0ed592f"
+      "groesse": 56091,
+      "blob": "deeb70cf6e5a397101577ec5220f6308e1c93651",
+      "sha256": "6bc2f26ca15db7361676beecfa50f1f8628b87c6d3e0f9dd27a8001b29e30829"
     }
   ]
 }
