@@ -28,6 +28,15 @@ python3.15 scripts/mutations.py <state dir> /tmp/mutations conformance/states/ac
   conformance/mutations/known-failures.tsv conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py \
   ./factbook python/factbook-py
 
+# released BSI states (ADR 0005, docs/spec/freigabe-v1.md): check the folder without the BSI, replay
+# the released states, and compare the commits of a branch that change them with a BSI clone
+go build -o freigabe ./cmd/freigabe
+./freigabe pruefen
+sh scripts/replay-states.sh --freigabe ./formguard ./factbook python/factbook-py
+./freigabe abgleichen -bsi <path to the BSI clone> -seit origin/main
+# release a new BSI state into conformance/states/freigabe/ (one commit per state)
+./freigabe erzeugen -bsi <path to the BSI clone> -commit <BSI commit>
+
 # a release (ADR 0003): FACTBOOK_OUT keeps the fact books of the replay, manifest builds and verifies
 go build -o manifest ./cmd/manifest
 ./manifest verify -dir <release dir> -vectors conformance/states/factbook-vectors

@@ -8,6 +8,11 @@ name: Go
 # state, and conformance/mutations attacks the form guard with changes of form
 # to the same state. Tests against real data run on every pull request; they
 # are never skipped.
+#
+# The released states in conformance/states/freigabe/ (ADR 0005) are checked on
+# every run without the BSI repository, replayed from this repository's history
+# against the same expected files as the BSI replay, and, in a pull request,
+# every commit that changes them is compared with the BSI repository.
 on:
   pull_request:
   push:
@@ -23,6 +28,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The released states are read from the history of this repository.
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -56,6 +63,15 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/formguard" ./cmd/formguard
           go build -o "$RUNNER_TEMP/factbook" ./cmd/factbook
+          go build -o "$RUNNER_TEMP/freigabe" ./cmd/freigabe
+
+      - name: Check the released state (without the BSI repository)
+        run: '"$RUNNER_TEMP/freigabe" pruefen'
+
+      - name: Replay the released states from this repository
+        env:
+          PYTHON: python3.15
+        run: sh scripts/replay-states.sh --freigabe "$RUNNER_TEMP/formguard" "$RUNNER_TEMP/factbook" python/factbook-py
 
       - name: Read the pinned BSI commit
         id: bsi
@@ -71,6 +87,14 @@ jobs:
           path: bsi
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Compare the released states of this pull request with the BSI repository
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git -C bsi rev-parse --verify origin/main > /dev/null
+          "$RUNNER_TEMP/freigabe" abgleichen -bsi "$GITHUB_WORKSPACE/bsi" -ref origin/main -seit "$BASE"
 
       - name: Replay all BSI states with both readers
         env:
