@@ -249,6 +249,33 @@ func TestCaseVariantOfTheFolder(t *testing.T) {
 	}
 }
 
+// A .gitattributes in a parent directory of the folder, added and removed
+// again, would change the bytes for a reader who checks out the commit between.
+func TestNestedAttributesInTheWalk(t *testing.T) {
+	bsi, own, _, _, _ := setup(t)
+	before := own.git(0, "rev-parse", "HEAD")
+	own.write("conformance/.gitattributes", "states/freigabe/** text eol=crlf\n")
+	own.commit(8000, "nested attributes")
+	if err := os.Remove(filepath.Join(own.dir, "conformance", ".gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	own.commit(8100, "remove them")
+	if code := call(t, "abgleichen", "-bsi", bsi.dir, "-seit", before); code != 1 {
+		t.Fatalf("the commit with nested attributes was not found: exit %d", code)
+	}
+}
+
+// export-ignore on the folder itself drops it from GitHub's archive downloads.
+func TestExportIgnoreOnTheFolder(t *testing.T) {
+	_, own, _, _, _ := setup(t)
+	attrs, _ := os.ReadFile(filepath.Join(own.dir, ".gitattributes"))
+	own.write(".gitattributes", string(attrs)+freigabe.Dir+" export-ignore\n")
+	own.commit(9000, "export-ignore")
+	if code := call(t, "pruefen"); code != 1 {
+		t.Fatalf("export-ignore on the folder was not found: exit %d", code)
+	}
+}
+
 func TestShallowCloneRefused(t *testing.T) {
 	bsi, own, _, _, base := setup(t)
 	shallow := filepath.Join(t.TempDir(), "shallow")

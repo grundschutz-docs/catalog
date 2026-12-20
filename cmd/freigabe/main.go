@@ -25,7 +25,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -173,6 +175,26 @@ func checkCommit(git freigabe.Git, c string) ([]string, error) {
 		}
 		problems = append(problems, freigabe.CheckAttributes(attrs)...)
 	}
+	// Attributes on a directory are not inherited by its files in check-attr,
+	// but export-ignore on a directory drops it from archive downloads.
+	dirs := map[string]bool{}
+	for _, p := range paths {
+		for d := path.Dir(p); d != "." && d != "/"; d = path.Dir(d) {
+			dirs[d] = true
+		}
+	}
+	if len(dirs) > 0 {
+		list := make([]string, 0, len(dirs))
+		for d := range dirs {
+			list = append(list, d)
+		}
+		sort.Strings(list)
+		attrs, err := git(append([]string{"check-attr", "-z", "--source", c, "export-ignore", "export-subst", "--"}, list...)...)
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, freigabe.CheckAttributes(attrs)...)
+	}
 	return problems, nil
 }
 
@@ -193,7 +215,9 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 	// --full-history: Git would otherwise drop commits whose changes a later
 	// commit or a merge undoes, and exactly those must be seen.
 	// Merges are included: a merge can change the folder itself.
-	out, err := own("log", "--reverse", "--topo-order", "--full-history", "--format=%H", seit+"..HEAD", "--", freigabe.Dir, ".gitattributes")
+	// Every .gitattributes counts, not only the one at the top: one in a parent
+	// directory of the folder changes its files as well.
+	out, err := own("log", "--reverse", "--topo-order", "--full-history", "--format=%H", seit+"..HEAD", "--", freigabe.Dir, ":(glob)**/.gitattributes")
 	if err != nil {
 		fmt.Fprintf(stderr, "freigabe: %v\n", err)
 		return 2
