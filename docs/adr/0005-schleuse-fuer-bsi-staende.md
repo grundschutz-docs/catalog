@@ -72,7 +72,8 @@ Commit, ohne die Historie umzuschreiben. Die beiden halbfertigen (`93fbe83`, `91
 Änderungsprotokoll der Website gültig. Das Datum eines Stands kommt aus `freigabe.json`, nicht aus dem Datum des
 Commits in catalog. Künftig gibt die Ruhefrist keine halbfertigen Stände mehr frei.
 
-**6. Täglich prüft catalog den neuesten Stand des BSI** (Zeitplan und von Hand), in zwei getrennten Jobs:
+**6. Regelmäßig prüft catalog den neuesten Stand des BSI** (Zeitplan und von Hand; anfangs täglich, seit dem Nachtrag
+vom 2026-12-20, zweiter Teil, stündlich), in zwei getrennten Jobs:
 
 - Job „prüfen“ (nur Leserechte, ohne Token der App): liest den BSI-Stand, prüft wie in Punkt 3 und schreibt ein kleines
   Ergebnis als Artefakt: Urteil, BSI-Commit, Blob-IDs, Haltegründe, Auskunft für den Pull Request.
@@ -104,7 +105,8 @@ BSI-Text jede Freigabe an.
 
 **8. Wer liest, liest aus catalog.** Website und rag checken catalog an einem Commit aus (nicht über
 raw.githubusercontent.com, das Antworten zwischenspeichert) und prüfen, dass er von `main` von catalog erreichbar ist.
-Sie lesen nur Dateien, die in `freigabe.json` stehen, und führen keinen Code von catalog aus. Die Website hält den
+Sie lesen nur Dateien, die in `freigabe.json` stehen, und führen keinen Code von catalog aus (geändert durch ADR 0006,
+Punkt 6: den Leser von catalog als geprüfte Kopie im eigenen Repository). Die Website hält den
 catalog-Commit in ihrem Sync-Pull-Request fest (wie heute den BSI-Commit in `upstream.json`), rag nennt ihn in den
 Daten. Der Formwächter-Job aus rag #12 entfällt dann. `.gitattributes` in catalog setzt
 `conformance/states/freigabe/** -text`, damit kein Zeilenende-Filter die Bytes ändert.

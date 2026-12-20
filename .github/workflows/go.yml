@@ -36,7 +36,10 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.15"
+          # 3.12 too: the reader of released states is copied into repositories that run 3.12.
+          python-version: |
+            3.12
+            3.15
 
       - name: Python reader tests
         env:
@@ -45,6 +48,13 @@ jobs:
         run: |
           python3.15 -c 'import unicodedata, sys; v = unicodedata.unidata_version; print("Unicode", v); sys.exit(v != "17.0.0")'
           python3.15 -m unittest discover -s python/tests
+
+      - name: Tests of the reader of released states (reader/read_freigabe.py)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3.12 -m unittest discover -s reader/tests
+          python3.15 -m unittest discover -s reader/tests
 
       - name: gofmt
         run: |

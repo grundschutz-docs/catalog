@@ -14,3 +14,4 @@ Kommentare, Commit-Nachrichten, die Spezifikation und die übrigen Dateien des R
 | [0003](0003-releases.md) | Releases | angenommen |
 | [0004](0004-formwaechter-letzter-stand.md) | Der Formwächter vergleicht mit dem letzten angenommenen Stand | angenommen |
 | [0005](0005-schleuse-fuer-bsi-staende.md) | catalog gibt BSI-Stände frei und verteilt sie | angenommen |
+| [0006](0006-bedarf-und-kennung.md) | Nutzer erklären ihren Bedarf, jeder freigegebene Stand hat eine Kennung | vorgeschlagen |

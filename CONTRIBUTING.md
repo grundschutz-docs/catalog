@@ -21,6 +21,7 @@ sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook pytho
 
 # Python reader (Python 3.15, standard library only)
 PYTHONPATH=python python3.15 -m unittest discover -s python/tests
+python3.15 -m unittest discover -s reader/tests
 # differential test: <state dir> holds catalog.json and ns/ (the namespace files)
 python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook python/factbook-py
 # attacks on the form guard (conformance/mutations/README.md), same state dir; after a new
