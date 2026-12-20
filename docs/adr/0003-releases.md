@@ -62,7 +62,8 @@ bricht ab, wenn er nicht auf `refs/heads/main` läuft. Weil jemand mit Schreibre
 von einem anderen Zweig starten könnte, läuft der Veröffentlichungs-Job im Environment `release`, das nur `main`
 erlaubt und die Freigabe durch einen Menschen verlangt. Tag und Release zeigen auf genau den Commit, an dem gerechnet
 wurde, nicht auf den dann aktuellen Kopf von `main`; nach dem Veröffentlichen prüft der Workflow das. Ein neuer BSI-Stand kommt vorher über einen eigenen, geprüften
-Pull Request ins Repository (neuer `conformance/bsi-head`, neue Testvektoren).
+Pull Request ins Repository (neuer `conformance/bsi-head`, neue Testvektoren; seit dem Nachtrag vom 2026-12-20 über
+die Schleuse aus ADR 0005).
 
 **7. Rechnen, Prüfen und Veröffentlichen sind getrennt.**
 - Der Rechen-Job hat nur Leserechte und erzeugt die Dateien samt Manifest.
@@ -136,6 +137,20 @@ Apache-2.0.
 - Jeder neue BSI-Stand braucht einen Pull Request und danach einen ausgelösten Release-Lauf. Das ist langsamer als
   automatisch, und das ist gewollt.
 - Mit dem ersten Release werden `CHANGELOG.md` und `NOTICE` Pflicht.
+
+## Nachtrag, 2026-12-20 (neuer BSI-Stand über die Schleuse)
+
+- **`conformance/bsi-head` gibt es nicht mehr** (e048788, ADR 0005). Ein neuer BSI-Stand kommt über die Schleuse: catalog
+  schlägt ihn nach der Ruhefrist als Pull Request vor, ein Mensch merged, und seine Dateien liegen unverändert in
+  `conformance/states/freigabe/`.
+- `release.yml` liest den neuesten Stand seitdem aus `conformance/states/freigabe/freigabe.json` (`bsi_commit`).
+  `-bsi-head` ist nur noch der Name des Schalters von `manifest`, kein Pfad.
+- Unverändert: Ein Release wird danach von Hand ausgelöst, nur auf `main`, im Environment `release` (Punkt 6).
+- **Wann ein Release entsteht, richtet sich nach seinem Inhalt** (Punkt 4), nicht nach der Arbeit am Repository.
+  Änderungen, die kein Faktenbuch und keine Datei des Releases berühren, etwa Schleuse, Leser für andere Repositorys
+  und Formwächter am 2026-12-20, lösen kein Release aus: Es lieferte dieselben Dateien unter neuer Nummer und
+  verspräche neue Daten, die es nicht gibt. Sie stehen im Changelog unter „Unreleased“ und kommen mit dem nächsten
+  Release, in der Regel dem nächsten BSI-Stand (MINOR).
 
 ---
 
