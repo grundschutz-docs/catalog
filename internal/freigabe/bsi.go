@@ -276,10 +276,68 @@ func Compare(git Git, f *Freigabe, ref string, prev *Freigabe, newest bool, now 
 		if age := now.Unix() - facts.Time; age < int64(facts.Stunden)*3600 {
 			add("the settle time of %d hours has not passed yet (%d minutes since the BSI commit)", facts.Stunden, age/60)
 		}
+		// The settle time fields see commits, not merges. On the BSI's main a
+		// state also ends when a merge changes the inputs: two merges in a row.
+		next, t, err := nextMainChange(git, f.BSICommit, ref)
+		switch {
+		case err != nil:
+			add("%v", err)
+		case next != "" && t-facts.Time < int64(facts.Stunden)*3600:
+			add("on the BSI's %s, %s changed the inputs %d minutes after %s, within the settle time of %d hours",
+				ref, short(next), max(t-facts.Time, 0)/60, short(f.BSICommit), facts.Stunden)
+		}
 	}
 	return problems
 }
 
+// nextMainChange is the first commit on the first-parent line of ref after
+// commit whose inputs differ from those of commit, with its committer time,
+// or "" if there is none. A merge that only brings the same inputs onto main
+// (as the BSI's merge of a released branch commit does) is not a change.
+//
+// The commits are listed without a path filter and compared by inputKey:
+// with a path filter, Git's history simplification drops a merge that equals
+// one of its parents, even with --full-history (measured with git 2.54).
+func nextMainChange(git Git, commit, ref string) (string, int64, error) {
+	out, err := git("log", "--reverse", "--first-parent", "--ancestry-path", "--format=%H %ct", commit+".."+ref)
+	if err != nil {
+		return "", 0, err
+	}
+	base, err := inputKey(git, commit)
+	if err != nil {
+		return "", 0, err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		c, ct, _ := strings.Cut(line, " ")
+		k, err := inputKey(git, c)
+		if err != nil {
+			return "", 0, err
+		}
+		if k != base {
+			t, err := strconv.ParseInt(ct, 10, 64)
+			if err != nil {
+				return "", 0, fmt.Errorf("committer time of %s: %w", c, err)
+			}
+			return c, t, nil
+		}
+	}
+	return "", 0, nil
+}
+
+// inputKey identifies the inputs of commit: mode and object of the catalog,
+// the mapping file and the namespace directory as a whole. Two commits with
+// the same key have byte for byte the same inputs. Unlike tree, it does not
+// judge the entries, so it can be asked of any commit in the history.
+func inputKey(git Git, commit string) (string, error) {
+	out, err := git(append([]string{"ls-tree", "-z", commit, "--"}, Inputs...)...)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
 func sortDateien(d []Datei) {
 	for i := 1; i < len(d); i++ {
 		for j := i; j > 0 && d[j].Pfad < d[j-1].Pfad; j-- {

@@ -10,6 +10,8 @@
 #   urteil       what happens next
 #   nichts       nothing
 #   warten       nothing yet: the settle time has not passed
+#   offen        a release branch for this BSI commit exists already: "melden" looks after its pull
+#                request instead of preparing the same state again every hour
 #   halt-*       an issue for a person, with the reasons in <out>/gruende.txt (halt-fehler: a step of
 #                this script itself failed after the decision)
 #   freigabe     a pull request: <out>/freigabe.bundle with the release commit, <out>/basis with the
@@ -57,6 +59,20 @@ urteil=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["urteil
 cand=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit",""))' "$out/urteil.json")
 echo "freigabe-vorschlag: $urteil ${cand:-}"
 [ "$urteil" = freigabe ] || exit 0
+
+# A branch per BSI commit, never overwritten (see .github/workflows/freigabe.yml): if it exists, the
+# state was prepared and offered before. Read without a token; exit code 2 means no such branch.
+branch="freigabe/$(printf '%s' "$cand" | cut -c1-12)"
+rc=0
+git ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null 2>&1 || rc=$?
+case $rc in
+  0) python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["urteil"]="offen"; k["grund"]=sys.argv[2]; json.dump(k,open(sys.argv[1],"w"),indent=2)' \
+       "$out/urteil.json" "the branch $branch was offered before; its pull request decides"
+     echo "freigabe-vorschlag: offen: $branch exists"
+     exit 0 ;;
+  2) ;;
+  *) halt halt-fehler "git ls-remote origin failed (exit $rc)" ;;
+esac
 
 # The released state before, from Git objects, for the report.
 mkdir -p "$work/alt" && git archive HEAD "$folder" | tar -x -C "$work/alt" || halt halt-fehler "the released state could not be read from HEAD"

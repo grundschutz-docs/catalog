@@ -84,7 +84,8 @@ The settle time depends only on the BSI commit's committer time: `12` hours for 
 MUST be that value. The change is measured, not guessed: on the BSI's `main`, the 13 input changes on its first-parent
 line up to 2026-12-18 came at least 64 hours apart, and every state that was superseded within minutes was a commit on
 a branch, which the gate no longer takes (below). The one hour stays as a guard against a merge that the BSI corrects
-at once.
+at once. It does not cover a correction that comes later: on 2026-08-13 a fix followed a branch commit after
+62 minutes. On the first-parent line, such a correction is a new state, and the gate offers it as a second pull request.
 
 For a released state at commit `c`: let `n` be the first input change after `c` on the BSI's `main`
 (`git log --reverse --ancestry-path --full-history --no-merges c..main -- <inputs>`; without `--full-history`, Git hides
@@ -99,9 +100,16 @@ Committer clocks are not ordered: if `n` has an earlier committer time than `c`,
 The BSI works on branches and merges them into its `main`. Measured on 2026-12-20: the 13 backfilled states with
 `ruhefrist_erfuellt` `true` have exactly the inputs of the 13 commits on the first-parent line of the BSI's `main` that
 changed an input (all merges); the seven with `false` are commits on branches whose inputs were never the inputs of
-`main`. So the gate takes as its candidate the newest commit on the first-parent line of `main` that changes an
-input (usually a merge), releases it only if its inputs differ from the released ones, and keeps the settle time as a
-second guard against two merges in a row.
+`main`. So the gate takes as its candidate the commit on the first-parent line of `main` since which the inputs are
+those at its tip (usually a merge), and releases it only if its inputs differ from the released ones.
+
+The fields above look at commits, not merges, so they do not see two merges in a row. The newest released state is
+therefore also checked against the first-parent line: no commit there after `c` whose inputs differ from those of `c`
+may come within the settle time. A merge that brings the same inputs as `c` onto `main` is not a change.
+
+Both walks along the first-parent line list commits without a path filter and compare the inputs themselves (mode and
+object of the catalog, the mapping file and the namespace directory). With a path filter, Git's history simplification
+drops a merge that equals one of its parents, even with `--full-history`.
 
 These are facts about the BSI's history, not a verdict on the state. A state is released as new only when it is
 `true` and at least `ruhefrist_stunden` hours old. States with `false` exist only from the backfill of the history
