@@ -14,7 +14,7 @@
 // with the full history (a merge must not hide a commit); a commit that
 // releases a new state is compared with the BSI repository and with the state
 // before it, and the newest one must have passed its settle time. kandidat
-// prints, as JSON, what the daily run decides about the BSI's newest state
+// prints, as JSON, what the hourly run decides about the BSI's newest state
 // (internal/freigabe.FindCandidate), measured against the released state in
 // the folder or in FILE. bericht compares two released-state folders and
 // writes the body and the comment of a release pull request.

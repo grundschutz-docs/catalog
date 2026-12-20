@@ -95,6 +95,7 @@ func tree(git Git, commit string) ([]entry, error) {
 type Facts struct {
 	Datum    string  // committer date, %cI
 	Time     int64   // committer time, Unix seconds
+	Stunden  int     // ruhefrist_stunden for this commit, RuhefristFuer(Time)
 	Erfuellt bool    // ruhefrist_erfuellt
 	Durch    *string // abgeloest_durch
 	Minuten  *int    // abgeloest_nach_minuten
@@ -113,6 +114,7 @@ func HistoryFacts(git Git, commit, ref string) (Facts, error) {
 	if f.Time, err = strconv.ParseInt(ct, 10, 64); err != nil {
 		return f, fmt.Errorf("committer time of %s: %w", commit, err)
 	}
+	f.Stunden = RuhefristFuer(time.Unix(f.Time, 0))
 	args := append([]string{"log", "--reverse", "--ancestry-path", "--full-history", "--no-merges", "--format=%H %ct", commit + ".." + ref, "--"}, Inputs...)
 	out, err = git(args...)
 	if err != nil {
@@ -129,7 +131,7 @@ func HistoryFacts(git Git, commit, ref string) (Facts, error) {
 		return f, fmt.Errorf("committer time of %s: %w", next, err)
 	}
 	d := t - f.Time
-	if d >= RuhefristStunden*3600 {
+	if d >= int64(f.Stunden)*3600 {
 		f.Erfuellt = true
 		return f, nil
 	}
@@ -161,7 +163,7 @@ func Build(git Git, commit, ref string, fb1 FB1Func) (*Freigabe, map[string][]by
 	files := map[string][]byte{}
 	ns := map[string][]byte{}
 	f := &Freigabe{
-		Format: Format, BSIRepository: Repository, BSICommit: commit, RuhefristStunden: RuhefristStunden,
+		Format: Format, BSIRepository: Repository, BSICommit: commit,
 		Urheber: Urheber, Lizenz: Lizenz, LizenzURL: LizenzURL,
 	}
 	for _, e := range entries {
@@ -191,7 +193,8 @@ func Build(git Git, commit, ref string, fb1 FB1Func) (*Freigabe, map[string][]by
 	if err != nil {
 		return nil, nil, err
 	}
-	f.BSIDatum, f.RuhefristErfuellt, f.AbgeloestDurch, f.AbgeloestNachMinuten = facts.Datum, facts.Erfuellt, facts.Durch, facts.Minuten
+	f.BSIDatum, f.RuhefristStunden = facts.Datum, facts.Stunden
+	f.RuhefristErfuellt, f.AbgeloestDurch, f.AbgeloestNachMinuten = facts.Erfuellt, facts.Durch, facts.Minuten
 	if f.FB1, err = fb1(files[CatalogPath], ns); err != nil {
 		return nil, nil, fmt.Errorf("fact book of %s: %w", commit, err)
 	}
@@ -259,6 +262,9 @@ func Compare(git Git, f *Freigabe, ref string, prev *Freigabe, newest bool, now 
 	if facts.Datum != f.BSIDatum {
 		add("bsi_datum %s, the BSI has %s", f.BSIDatum, facts.Datum)
 	}
+	if facts.Stunden != f.RuhefristStunden {
+		add("ruhefrist_stunden %d, the BSI commit's date %s calls for %d", f.RuhefristStunden, facts.Datum, facts.Stunden)
+	}
 	if facts.Erfuellt != f.RuhefristErfuellt || !equalPtr(facts.Durch, f.AbgeloestDurch) || !equalPtr(facts.Minuten, f.AbgeloestNachMinuten) {
 		add("settle time fields do not match the BSI's history (expected ruhefrist_erfuellt %v, abgeloest_durch %s, abgeloest_nach_minuten %s)",
 			facts.Erfuellt, show(facts.Durch), show(facts.Minuten))
@@ -267,8 +273,8 @@ func Compare(git Git, f *Freigabe, ref string, prev *Freigabe, newest bool, now 
 		if !f.RuhefristErfuellt {
 			add("the newest released state must have ruhefrist_erfuellt true")
 		}
-		if age := now.Unix() - facts.Time; age < RuhefristStunden*3600 {
-			add("the settle time of %d hours has not passed yet (%d minutes since the BSI commit)", RuhefristStunden, age/60)
+		if age := now.Unix() - facts.Time; age < int64(facts.Stunden)*3600 {
+			add("the settle time of %d hours has not passed yet (%d minutes since the BSI commit)", facts.Stunden, age/60)
 		}
 	}
 	return problems

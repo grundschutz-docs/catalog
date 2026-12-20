@@ -47,7 +47,7 @@ A JSON object with exactly these fields, in this order:
 | `bsi_commit` | string | the input change, 40 lowercase hex digits |
 | `bsi_datum` | string | its committer date at the BSI, as `git log --format=%cI` prints it |
 | `fb1` | string | the fingerprint of the fact book of this state ([faktenbuch-v1](faktenbuch-v1.md)) |
-| `ruhefrist_stunden` | number | `12` |
+| `ruhefrist_stunden` | number | section 4: `12` or `1`, set by `bsi_datum` |
 | `ruhefrist_erfuellt` | boolean | section 4 |
 | `abgeloest_durch` | string or null | section 4 |
 | `abgeloest_nach_minuten` | number or null | section 4 |
@@ -79,6 +79,13 @@ content has one byte sequence.
 The BSI often changes inputs in several commits within minutes. A state that the BSI followed within the settle time
 was still being worked on and is not released as a new state.
 
+The settle time depends only on the BSI commit's committer time: `12` hours for a commit before
+2026-12-21T00:00:00Z, `1` hour from then on. A recorded state keeps the value of its own commit; `ruhefrist_stunden`
+MUST be that value. The change is measured, not guessed: on the BSI's `main`, the 13 input changes on its first-parent
+line up to 2026-12-18 came at least 64 hours apart, and every state that was superseded within minutes was a commit on
+a branch, which the gate no longer takes (below). The one hour stays as a guard against a merge that the BSI corrects
+at once.
+
 For a released state at commit `c`: let `n` be the first input change after `c` on the BSI's `main`
 (`git log --reverse --ancestry-path --full-history --no-merges c..main -- <inputs>`; without `--full-history`, Git hides
 commits behind merges), and `d` the difference of their committer times.
@@ -92,7 +99,7 @@ Committer clocks are not ordered: if `n` has an earlier committer time than `c`,
 The BSI works on branches and merges them into its `main`. Measured on 2026-12-20: the 13 backfilled states with
 `ruhefrist_erfuellt` `true` have exactly the inputs of the 13 commits on the first-parent line of the BSI's `main` that
 changed an input (all merges); the seven with `false` are commits on branches whose inputs were never the inputs of
-`main`. So the daily gate takes as its candidate the newest commit on the first-parent line of `main` that changes an
+`main`. So the gate takes as its candidate the newest commit on the first-parent line of `main` that changes an
 input (usually a merge), releases it only if its inputs differ from the released ones, and keeps the settle time as a
 second guard against two merges in a row.
 

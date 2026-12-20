@@ -37,7 +37,7 @@ sh scripts/replay-states.sh --freigabe ./formguard ./factbook python/factbook-py
 ./freigabe abgleichen -bsi <path to the BSI clone> -seit origin/main
 # release a new BSI state into conformance/states/freigabe/ (one commit per state)
 ./freigabe erzeugen -bsi <path to the BSI clone> -commit <BSI commit>
-# what the daily gate (.github/workflows/freigabe.yml) decides and prepares, run locally from a clean
+# what the hourly gate (.github/workflows/freigabe.yml) decides and prepares, run locally from a clean
 # working tree; it commits only locally and resets afterwards, the result is in <out dir>
 ./freigabe kandidat -bsi <path to the BSI clone> -ref origin/main
 sh scripts/freigabe-vorschlag.sh <path to the BSI clone> origin/main <out dir> ./freigabe ./formguard ./factbook python/factbook-py

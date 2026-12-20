@@ -367,7 +367,7 @@ func TestCheckEveryField(t *testing.T) {
 
 func TestCheckFieldsCounts(t *testing.T) {
 	f := &Freigabe{Format: Format, BSIRepository: Repository, BSICommit: strings.Repeat("a", 40), BSIDatum: "2026-12-18T09:16:16+01:00",
-		FB1: "fb1:" + strings.Repeat("b", 64), RuhefristStunden: RuhefristStunden, RuhefristErfuellt: true,
+		FB1: "fb1:" + strings.Repeat("b", 64), RuhefristStunden: FruehereRuhefristStunden, RuhefristErfuellt: true,
 		Urheber: Urheber, Lizenz: Lizenz, LizenzURL: LizenzURL}
 	d := func(p string) Datei {
 		return Datei{Pfad: p, Groesse: 1, Blob: strings.Repeat("c", 40), SHA256: strings.Repeat("d", 64)}

@@ -1,9 +1,10 @@
 name: Freigabe
 
-# The gate for BSI states (ADR 0005, point 6). Every day, before the website's sync (06:00 UTC) and
-# rag's export (06:30 UTC), it looks at the BSI's newest state and either does nothing, waits for
-# the settle time, opens an issue (halt) or opens a pull request that releases the state. A person
-# merges it; nothing here merges.
+# The gate for BSI states (ADR 0005, point 6). Every hour it looks at the BSI's newest state and either
+# does nothing, waits for the settle time (one hour), opens an issue (halt) or opens a pull request that
+# releases the state. A person merges it; nothing here merges. Hourly, because a new BSI state should
+# reach the website and rag within hours, not days (ADR 0005, Nachtrag 2026-12-20, second part); a run
+# that finds nothing holds no token and ends within a minute.
 #
 # Two jobs. "pruefen" reads the BSI's data and holds no token that can write; it runs
 # scripts/freigabe-vorschlag.sh, which anyone can run locally, and hands over its verdict as an
@@ -13,7 +14,8 @@ name: Freigabe
 # released state. The pull request's own checks then compare every file with the BSI again.
 on:
   schedule:
-    - cron: '30 5 * * *'
+    # Minute 17, not 0: GitHub delays or drops scheduled runs most often at the full hour.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -217,7 +219,7 @@ jobs:
             halt-*)
               fence='~~~~~~~~~~'
               {
-                echo "The daily gate stopped: \`$URTEIL\` ($RUN_URL)"
+                echo "The gate stopped: \`$URTEIL\` ($RUN_URL)"
                 echo
                 python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$OUT/urteil.json" | sed 's/@/(at)/g'
                 if [ -s "$OUT/gruende.txt" ]; then
@@ -232,6 +234,13 @@ jobs:
               } > "$RUNNER_TEMP/body.md"
               if [ -z "$open" ]; then
                 gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+                exit 0
+              fi
+              # The gate runs every hour: a halt for the same reason is shown once, a new reason once more.
+              # Compared without the first line, which holds the run's address.
+              last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | last')
+              if [ "$(printf '%s\n' "$last" | tr -d '\r' | sed '1d')" = "$(sed '1d' "$RUNNER_TEMP/body.md")" ]; then
+                echo "Issue #$open already shows this halt."
               else
                 gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
               fi
