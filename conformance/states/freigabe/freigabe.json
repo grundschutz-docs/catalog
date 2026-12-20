@@ -1,13 +1,13 @@
 {
   "format": 1,
   "bsi_repository": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
-  "bsi_commit": "91e640d02c7297417fa2bdee15b0b6084416e964",
-  "bsi_datum": "2026-12-18T08:12:12Z",
-  "fb1": "fb1:370df48f6e7c2b611471064e20f6a788244b0ddbfbc823624e525882d163638e",
+  "bsi_commit": "6f7bfa3b7ff1a1be406611f80140b5821605c6f9",
+  "bsi_datum": "2026-12-18T09:16:16+01:00",
+  "fb1": "fb1:8d2ef4016ec53b224a21616091ea2c63256a58589abc6c09cd2033e36be4afa6",
   "ruhefrist_stunden": 12,
-  "ruhefrist_erfuellt": false,
-  "abgeloest_durch": "6f7bfa3b7ff1a1be406611f80140b5821605c6f9",
-  "abgeloest_nach_minuten": 4,
+  "ruhefrist_erfuellt": true,
+  "abgeloest_durch": null,
+  "abgeloest_nach_minuten": null,
   "urheber": "Bundesamt für Sicherheit in der Informationstechnik (BSI)",
   "lizenz": "CC-BY-SA-4.0",
   "lizenz_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -27,9 +27,9 @@
     },
     {
       "pfad": "documentation/namespaces/action_words.csv",
-      "groesse": 18444,
-      "blob": "d04f39c6973e5a33210239db304ff8856b94eeb7",
-      "sha256": "c48f9e8cbd7320a3b46a1159eb5137355253257d893ec849659bc425936c1c69"
+      "groesse": 19395,
+      "blob": "0273140849ba0f17fb7c485f1235a427301b4b5e",
+      "sha256": "c54413f58274cc1273a17e7c555d6e7b9293cc0806187bd430d017f25af8f68d"
     },
     {
       "pfad": "documentation/namespaces/basethreats.csv",
@@ -69,9 +69,9 @@
     },
     {
       "pfad": "documentation/namespaces/practices.csv",
-      "groesse": 16918,
-      "blob": "865146ef4c1c8496baee3088d5feac9a0762229b",
-      "sha256": "0395994980f9a3392f71feca700d22621c5a3460b74bb2da0fc4095f9816bc2e"
+      "groesse": 22721,
+      "blob": "4cd19978a08d7ec8cbb05facf2b1b7a1f557fc95",
+      "sha256": "c49aa641fe45f4545d39a974c0a1403fe12838a95ddfd7281b3e73a833df6d43"
     },
     {
       "pfad": "documentation/namespaces/readme.md",
@@ -117,9 +117,9 @@
     },
     {
       "pfad": "documentation/namespaces/target_object_categories.csv",
-      "groesse": 13722,
-      "blob": "0da3392c89df39dee37cfbbbaaf65b25bfd21d09",
-      "sha256": "410f3001c2a65c23e6c0a5b6c2201185ed164a1ae5cca7c2f9d96f959bb28adc"
+      "groesse": 15849,
+      "blob": "e499553b5152eaa09406fa37f2445a130c3867f3",
+      "sha256": "24d9aae0be915fe632dc06a084be029ccfa7e655dda6e9317af5a8ff0ebaddce"
     },
     {
       "pfad": "documentation/namespaces/topics.csv",
