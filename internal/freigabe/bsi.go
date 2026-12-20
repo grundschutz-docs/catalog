@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -240,14 +241,15 @@ func Compare(git Git, f *Freigabe, ref string, prev *Freigabe, newest bool, now 
 		for _, d := range f.Dateien {
 			got[d.Pfad] = d.Blob
 		}
-		for p, b := range want {
+		for _, p := range sortedKeys(want) {
+			b := want[p]
 			if g, ok := got[p]; !ok {
 				add("%s is an input at %s but not released", p, f.BSICommit)
 			} else if g != b {
 				add("%s: blob %s, the BSI has %s", p, g, b)
 			}
 		}
-		for p := range got {
+		for _, p := range sortedKeys(got) {
 			if _, ok := want[p]; !ok {
 				add("%s is released but not an input at %s", p, f.BSICommit)
 			}
@@ -299,7 +301,21 @@ func Compare(git Git, f *Freigabe, ref string, prev *Freigabe, newest bool, now 
 // with a path filter, Git's history simplification drops a merge that equals
 // one of its parents, even with --full-history (measured with git 2.54).
 func nextMainChange(git Git, commit, ref string) (string, int64, error) {
-	out, err := git("log", "--reverse", "--first-parent", "--ancestry-path", "--format=%H %ct", commit+".."+ref)
+	// The commits on the first-parent line of ref that descend from commit.
+	// --first-parent and --ancestry-path together are not enough: Git then
+	// takes a merge as a descendant only if commit is its direct parent, and a
+	// released branch commit followed by more commits on its branch would get
+	// no check at all (found in review; 7 of the 20 recorded states are such
+	// commits). So the two lists are intersected.
+	desc, err := git("rev-list", "--ancestry-path", commit+".."+ref)
+	if err != nil {
+		return "", 0, err
+	}
+	isDesc := map[string]bool{}
+	for _, c := range strings.Fields(string(desc)) {
+		isDesc[c] = true
+	}
+	out, err := git("log", "--reverse", "--first-parent", "--format=%H %ct", commit+".."+ref)
 	if err != nil {
 		return "", 0, err
 	}
@@ -312,6 +328,9 @@ func nextMainChange(git Git, commit, ref string) (string, int64, error) {
 			continue
 		}
 		c, ct, _ := strings.Cut(line, " ")
+		if !isDesc[c] {
+			continue // on main before the merge that brought commit in
+		}
 		k, err := inputKey(git, c)
 		if err != nil {
 			return "", 0, err
@@ -358,4 +377,13 @@ func show[T any](p *T) string {
 		return "null"
 	}
 	return fmt.Sprint(*p)
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

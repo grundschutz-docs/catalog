@@ -109,7 +109,13 @@ may come within the settle time. A merge that brings the same inputs as `c` onto
 
 Both walks along the first-parent line list commits without a path filter and compare the inputs themselves (mode and
 object of the catalog, the mapping file and the namespace directory). With a path filter, Git's history simplification
-drops a merge that equals one of its parents, even with `--full-history`.
+drops a merge that equals one of its parents, even with `--full-history`. The commits after `c` on the first-parent
+line are those on the first-parent line of `main` that also descend from `c`; `--first-parent` together with
+`--ancestry-path` is not enough, since Git then misses the merge if `c` is not the last commit of its branch.
+
+The first-parent line is taken as the history of the BSI's `main`. If `main` were ever moved forward onto a branch
+that had merged `main`, that line would run through the branch and the candidate could be an older commit. The gate
+cannot tell this apart; the person who merges the release pull request sees the candidate and its date.
 
 These are facts about the BSI's history, not a verdict on the state. A state is released as new only when it is
 `true` and at least `ruhefrist_stunden` hours old. States with `false` exist only from the backfill of the history
