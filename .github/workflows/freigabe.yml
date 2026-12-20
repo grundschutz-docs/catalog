@@ -1,0 +1,242 @@
+name: Freigabe
+
+# The gate for BSI states (ADR 0005, point 6). Every day, before the website's sync (06:00 UTC) and
+# rag's export (06:30 UTC), it looks at the BSI's newest state and either does nothing, waits for
+# the settle time, opens an issue (halt) or opens a pull request that releases the state. A person
+# merges it; nothing here merges.
+#
+# Two jobs. "pruefen" reads the BSI's data and holds no token that can write; it runs
+# scripts/freigabe-vorschlag.sh, which anyone can run locally, and hands over its verdict as an
+# artifact. "melden" holds the token of the app grundschutz-docs-freigabe (environment "freigabe",
+# main only) and reads no BSI data: it checks the artifact, takes the release commit from a Git
+# bundle byte for byte, and pushes it only if it is based on main and touches nothing but the
+# released state. The pull request's own checks then compare every file with the BSI again.
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: freigabe
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: BSI-Bund/Stand-der-Technik-Bibliothek
+          ref: main
+          path: bsi
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Build the tools
+        run: |
+          go build -o "$RUNNER_TEMP/freigabe" ./cmd/freigabe
+          go build -o "$RUNNER_TEMP/formguard" ./cmd/formguard
+          go build -o "$RUNNER_TEMP/factbook" ./cmd/factbook
+
+      - name: Decide and prepare (scripts/freigabe-vorschlag.sh)
+        env:
+          PYTHON: python3.15
+        run: |
+          # The BSI checkout is inside the workspace; it must not count as a change of this repository.
+          echo "/bsi/" >> .git/info/exclude
+          sh scripts/freigabe-vorschlag.sh "$GITHUB_WORKSPACE/bsi" origin/main "$RUNNER_TEMP/out" \
+            "$RUNNER_TEMP/freigabe" "$RUNNER_TEMP/formguard" "$RUNNER_TEMP/factbook" python/factbook-py
+          {
+            echo "### Freigabe"
+            echo '```json'
+            cat "$RUNNER_TEMP/out/urteil.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Also after a failure, so that "melden" can report what is there.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: freigabe
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 7
+
+  melden:
+    needs: pruefen
+    # Always: a failed "pruefen" must become an issue, not only a red run.
+    if: always()
+    runs-on: ubuntu-latest
+    environment: freigabe
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: freigabe
+          path: ${{ runner.temp }}/out
+
+      - name: Check the artifact
+        id: urteil
+        env:
+          OUT: ${{ runner.temp }}/out
+          PRUEFEN: ${{ needs.pruefen.result }}
+        run: |
+          # A failed or incomplete "pruefen" becomes its own verdict, reported as an issue below.
+          if [ "$PRUEFEN" != success ] || [ ! -s "$OUT/urteil.json" ]; then
+            mkdir -p "$OUT"
+            printf '{"urteil": "halt-lauf", "grund": "the job pruefen ended with %s; see the run"}\n' "$PRUEFEN" > "$OUT/urteil.json"
+            echo "urteil=halt-lauf" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Only known files, each of bounded size; only a known verdict.
+          for f in "$OUT"/*; do
+            n=$(wc -c < "$f")
+            case "$(basename "$f")" in
+              urteil.json|gruende.txt|body.md|kommentar.md|basis) [ "$n" -le 65536 ] || { echo "::error::$(basename "$f") too large"; exit 1; } ;;
+              freigabe.bundle) [ "$n" -le 67108864 ] || { echo "::error::bundle too large"; exit 1; } ;;
+              *) echo "::error::unexpected file in the artifact: $(basename "$f")"; exit 1 ;;
+            esac
+          done
+          urteil=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["urteil"])' "$OUT/urteil.json")
+          case "$urteil" in
+            nichts|warten|freigabe|halt-*) ;;
+            *) echo "::error::unknown verdict"; exit 1 ;;
+          esac
+          case "$urteil" in *[!a-z-]*) echo "::error::unexpected characters in the verdict"; exit 1 ;; esac
+          commit=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit",""))' "$OUT/urteil.json")
+          # The whole value, not line by line: a newline could add a second output.
+          python3 -c 'import re,sys; sys.exit(0 if re.fullmatch(r"(?:[0-9a-f]{40})?", sys.argv[1]) else 1)' "$commit" ||
+            { echo "::error::unexpected commit"; exit 1; }
+          echo "urteil=$urteil" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.urteil.outputs.urteil == 'freigabe'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take the release commit from the bundle
+        if: steps.urteil.outputs.urteil == 'freigabe'
+        id: commit
+        env:
+          OUT: ${{ runner.temp }}/out
+          BSI: ${{ steps.urteil.outputs.commit }}
+        run: |
+          git bundle verify -q "$OUT/freigabe.bundle"
+          git fetch -q "$OUT/freigabe.bundle" HEAD
+          c=$(git rev-parse FETCH_HEAD)
+          main=$(git rev-parse origin/main)
+          [ "$(git rev-list --count "$main..$c")" = 1 ] || { echo "::error::the bundle must hold exactly one commit on top of main"; exit 1; }
+          [ "$(git rev-list --parents -n 1 "$c" | wc -w)" = 2 ] || { echo "::error::the release commit must have exactly one parent"; exit 1; }
+          [ "$(git rev-parse "$c^")" = "$main" ] || { echo "::error::the release commit is not based on main (main moved on; the next run prepares it again)"; exit 1; }
+          # --no-renames: a file moved into the folder must show its old path too.
+          bad=$(git diff --no-renames --name-only -z "$main" "$c" | tr '\0' '\n' | grep -v -e '^conformance/states/freigabe/' \
+            -e '^conformance/states/accepted-form.json$' -e '^conformance/states/factbook-vectors$' || true)
+          [ -z "$bad" ] || { echo "::error::the release commit touches other paths"; exit 1; }
+          git log -1 --format=%s "$c" | grep -Eq '^chore\(freigabe\): release the BSI state of [0-9]{4}-[0-9]{2}-[0-9]{2}$' ||
+            { echo "::error::unexpected commit subject"; exit 1; }
+          echo "sha=$c" >> "$GITHUB_OUTPUT"
+          echo "branch=freigabe/$(printf '%s' "$BSI" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Token of the app grundschutz-docs-freigabe
+        if: steps.urteil.outputs.urteil == 'freigabe'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FREIGABE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FREIGABE_APP_PRIVATE_KEY }}
+
+      - name: Open the release pull request
+        if: steps.urteil.outputs.urteil == 'freigabe'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ISSUES_TOKEN: ${{ github.token }}
+          OUT: ${{ runner.temp }}/out
+          SHA: ${{ steps.commit.outputs.sha }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+        run: |
+          issue() { # issue <title> <body>: open once, while one with this title is open nothing more
+            open=$(GH_TOKEN="$ISSUES_TOKEN" gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$1\" in:title" --json number --jq '.[0].number // empty')
+            [ -n "$open" ] || GH_TOKEN="$ISSUES_TOKEN" gh issue create --repo "$GITHUB_REPOSITORY" --title "$1" --body "$2"
+          }
+          # The oldest open release pull request decides whether one has waited too long, not the newest.
+          oldest=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName,createdAt \
+            --jq '[.[] | select(.headRefName | startswith("freigabe/"))] | sort_by(.createdAt) | .[0].createdAt // empty')
+          if [ -n "$oldest" ] && [ $(( $(date +%s) - $(date -d "$oldest" +%s) )) -gt $((7 * 86400)) ]; then
+            issue "Freigabe wartet" "A release pull request has waited more than 7 days. Until one is merged, the website and rag stay on the state released before."
+          fi
+          # A branch per BSI commit, never overwritten. A branch without an open pull request means the
+          # pull request was closed or could not be opened: a person decides, the gate does not retry.
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            if [ -z "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
+              issue "Freigabe: Zweig ohne offenen Pull Request" "The branch $BRANCH exists, but no open pull request releases it. Open one by hand or delete the branch; the gate does not retry on its own."
+            fi
+            echo "The branch $BRANCH exists; nothing to open."
+            exit 0
+          fi
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SHA:refs/heads/$BRANCH"
+          title=$(git log -1 --format=%s "$SHA")
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "$title" --body-file "$OUT/body.md")
+          # The comment with the BSI's texts goes through the workflow's own token (issues: write).
+          GH_TOKEN="$ISSUES_TOKEN" gh pr comment "$url" --repo "$GITHUB_REPOSITORY" --body-file "$OUT/kommentar.md"
+          echo "Opened $url"
+
+      - name: Report a halt as an issue, close it once released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUT: ${{ runner.temp }}/out
+          URTEIL: ${{ steps.urteil.outputs.urteil }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Freigabe angehalten"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          case "$URTEIL" in
+            halt-*)
+              fence='~~~~~~~~~~'
+              {
+                echo "The daily gate stopped: \`$URTEIL\` ($RUN_URL)"
+                echo
+                python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$OUT/urteil.json" | sed 's/@/(at)/g'
+                if [ -s "$OUT/gruende.txt" ]; then
+                  echo
+                  echo "$fence"
+                  head -c 15000 "$OUT/gruende.txt" | sed -e 's/@/(at)/g' -e 's/~~~/~ ~ ~/g'
+                  echo
+                  echo "$fence"
+                fi
+                echo
+                echo "Nothing was released; the website and rag stay on the last released state. This issue is closed by the next run that finds nothing left to release."
+              } > "$RUNNER_TEMP/body.md"
+              if [ -z "$open" ]; then
+                gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+              else
+                gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
+              fi
+              ;;
+            nichts)
+              [ -z "$open" ] || gh issue close "$open" --comment "Nothing left to release: $RUN_URL"
+              ;;
+          esac
