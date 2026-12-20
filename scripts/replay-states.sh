@@ -4,15 +4,15 @@
 #   2. the shape after accepting every state equals conformance/states/accepted-form.json
 #      (the last state, and in "earlier" what the states before it had; ADR 0004).
 #
-# The states are the commits that changed an input: the catalog file or a
-# file in the namespace directory (a catalog commit can come before the
-# namespace files that fit it, as on 2026-12-18). They are taken from git log
-# of a BSI clone up to the commit in conformance/bsi-head, never typed by hand.
+# The states are the released ones (conformance/states/freigabe/, ADR 0005):
+# every commit of this repository that changed freigabe.json, oldest first,
+# never typed by hand. A catalog commit can come before the namespace files
+# that fit it (as on 2026-12-18); both are states if both were released.
 #
-# With --freigabe instead of a BSI clone, the states are the released ones in
-# this repository (conformance/states/freigabe/, ADR 0005): every commit that
-# changed freigabe.json, read from this repository's history. Both sources
-# must meet the same expected files, which shows that they hold the same states.
+# With --freigabe the files of each state are read from this repository's
+# history. With a BSI clone instead, the same states are read from the BSI's
+# own commits: that is how anyone recomputes the fact books from the source.
+# Both must meet the same expected files.
 #
 # With a third argument, the fact book reader also reads every state; a state
 # it rejects is a failure, because all of them were accepted by a person. Its
@@ -42,7 +42,6 @@ case "$reader" in /*|'') ;; *) reader="$PWD/$reader" ;; esac
 case "$reader2" in /*|'') ;; *) reader2="$PWD/$reader2" ;; esac
 
 top=$(cd "$(dirname "$0")/.." && pwd) || exit 2
-head=$(cat "$top/conformance/bsi-head") || exit 2
 catalog='control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json'
 namespaces='documentation/namespaces'
 
@@ -58,7 +57,6 @@ if [ "$(git -C "$repo" rev-parse --is-shallow-repository)" = true ]; then
   echo "replay: $repo is a shallow clone, older states would be missing" >&2
   exit 2
 fi
-[ "$bsi" = --freigabe ] || git -C "$bsi" cat-file -e "$head^{commit}" 2>/dev/null || { echo "replay: $head not in $bsi" >&2; exit 2; }
 
 keep="${FACTBOOK_OUT:-}"
 if [ -n "$keep" ]; then
@@ -75,24 +73,26 @@ accepted="$work/accepted.json"
 : > "$work/vectors"
 
 # Each state as "<commit to read from> <BSI commit>"; the two differ only with --freigabe.
-if [ "$bsi" = --freigabe ]; then
-  : > "$work/list"
+fprefix='conformance/states/freigabe/'
+: > "$work/list"
   # --full-history: Git would otherwise drop a commit whose change a later one undoes.
-  for k in $(git -C "$top" log --reverse --topo-order --full-history --no-merges --format=%H -- "${prefix}freigabe.json"); do
-    # freigabe.json is in canonical form (docs/spec/freigabe-v1.md), one field per line.
-    c=$(git -C "$top" show "$k:${prefix}freigabe.json" | sed -n 's/^  "bsi_commit": "\([0-9a-f]\{40\}\)",$/\1/p')
-    [ -n "$c" ] || { echo "replay: no bsi_commit in freigabe.json at $k" >&2; exit 2; }
+# --full-history: Git would otherwise drop a commit whose change a later one undoes.
+for k in $(git -C "$top" log --reverse --topo-order --full-history --no-merges --format=%H -- "${fprefix}freigabe.json"); do
+  # freigabe.json is in canonical form (docs/spec/freigabe-v1.md), one field per line.
+  c=$(git -C "$top" show "$k:${fprefix}freigabe.json" | sed -n 's/^  "bsi_commit": "\([0-9a-f]\{40\}\)",$/\1/p')
+  [ -n "$c" ] || { echo "replay: no bsi_commit in freigabe.json at $k" >&2; exit 2; }
+  if [ "$bsi" = --freigabe ]; then
     echo "$k $c" >> "$work/list"
-  done
-  # The newest state read must be the one at HEAD; one that only a merge brought would not be replayed.
-  last=$(tail -1 "$work/list" | cut -d' ' -f1)
-  if [ -n "$last" ] && [ "$(git -C "$top" rev-parse "$last:${prefix}freigabe.json")" != "$(git -C "$top" rev-parse "HEAD:${prefix}freigabe.json")" ]; then
-    echo "replay: the released state at HEAD is not the newest one in the history (brought in by a merge?)" >&2
-    exit 2
+  else
+    git -C "$bsi" cat-file -e "$c^{commit}" 2>/dev/null || { echo "replay: released BSI commit $c not in $bsi" >&2; exit 2; }
+    echo "$c $c" >> "$work/list"
   fi
-else
-  # --full-history: no state may be dropped by history simplification at merges.
-  git -C "$bsi" log --full-history --no-merges --format='%H %H' --reverse "$head" -- "$catalog" "$namespaces" > "$work/list" || exit 2
+done
+# The newest state read must be the one at HEAD; one that only a merge brought would not be replayed.
+last=$(git -C "$top" log -1 --topo-order --full-history --no-merges --format=%H -- "${fprefix}freigabe.json")
+if [ -n "$last" ] && [ "$(git -C "$top" rev-parse "$last:${fprefix}freigabe.json")" != "$(git -C "$top" rev-parse "HEAD:${fprefix}freigabe.json")" ]; then
+  echo "replay: the released state at HEAD is not the newest one in the history (brought in by a merge?)" >&2
+  exit 2
 fi
 [ -s "$work/list" ] || { echo "replay: no states found" >&2; exit 2; }
 count=0
