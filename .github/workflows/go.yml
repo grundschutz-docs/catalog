@@ -5,8 +5,9 @@ name: Go
 # state up to conformance/bsi-head through the form guard and both readers:
 # their fact books must be byte-identical and match the test vectors. A
 # differential test runs both readers on 48 edge cases built from the newest
-# state. Tests against real data run on every pull request; they are never
-# skipped.
+# state, and conformance/mutations attacks the form guard with changes of form
+# to the same state. Tests against real data run on every pull request; they
+# are never skipped.
 on:
   pull_request:
   push:
@@ -85,3 +86,11 @@ jobs:
           cp 'bsi/control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json' "$state/catalog.json"
           cp bsi/documentation/namespaces/* "$state/ns/"
           python3.15 scripts/differential.py "$state" "$RUNNER_TEMP/differential" "$RUNNER_TEMP/factbook" python/factbook-py
+
+      - name: Attack the form guard (conformance/mutations)
+        env:
+          PYTHON: python3.15
+        run: |
+          python3.15 scripts/mutations.py "$RUNNER_TEMP/state" "$RUNNER_TEMP/mutations" \
+            conformance/states/accepted-form.json "$RUNNER_TEMP/formguard" conformance/mutations/known-failures.tsv \
+            conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py "$RUNNER_TEMP/factbook" python/factbook-py

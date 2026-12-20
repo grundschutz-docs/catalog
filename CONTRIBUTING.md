@@ -22,6 +22,11 @@ sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook pytho
 PYTHONPATH=python python3.15 -m unittest discover -s python/tests
 # differential test: <state dir> holds catalog.json and ns/ (the namespace files)
 python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook python/factbook-py
+# attacks on the form guard (conformance/mutations/README.md), same state dir; after moving
+# conformance/bsi-head, review every changed outcome before replacing expected-outcomes.tsv
+python3.15 scripts/mutations.py <state dir> /tmp/mutations conformance/states/accepted-form.json ./formguard \
+  conformance/mutations/known-failures.tsv conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py \
+  ./factbook python/factbook-py
 
 # a release (ADR 0003): FACTBOOK_OUT keeps the fact books of the replay, manifest builds and verifies
 go build -o manifest ./cmd/manifest
