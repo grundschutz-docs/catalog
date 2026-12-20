@@ -20,7 +20,8 @@ not fail the run. A listed id that no longer fails does: the list may only shrin
 The outcome of every mutation must match the expected file, one "id<TAB>guard<TAB>readers"
 per line, in either direction, until a person has looked at it. The guard column holds the
 exit ("quiet", "stop", "error") and a short hash of the reasons it gave, so a rule that stops
-firing shows even when other rules still stop the state. The actual outcomes are written to
+firing shows even when other rules still stop the state. Counts, UUIDs and identifiers in the
+reasons are replaced before hashing (fingerprint()), so a new state of the same form keeps it. The actual outcomes are written to
 WORK/outcomes.tsv, ready to replace the expected file after review.
 
 "marked" needs a new contradiction on every entry of the fact book that changed; an entry
@@ -117,6 +118,28 @@ def run(cmd):
         setup_error(f"cannot run {cmd[0]}: {e}")
 
 
+# What a reason says about the content of the base state, not about the rule that fired: counts,
+# UUIDs and readable identifiers. They are replaced before hashing, and repeated lines are counted
+# once, so that a new released state with the same form leaves the fingerprints alone, while a rule
+# that starts or stops firing still changes them (README.md, "Expected outcomes").
+NORMALIZE = [
+    (re.compile(r"present in 0 of [0-9]+"), "present in none"),
+    (re.compile(r"present in [0-9]+ of [0-9]+"), "present in some"),
+    (re.compile(r"occurs [0-9]+ times"), "occurs <n> times"),
+    (re.compile(r"_?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<uuid>"),
+    (re.compile(r"\b[A-Z]+(?:\.[0-9]+)+\b"), "<id>"),
+]
+
+
+def fingerprint(reasons):
+    lines = set()
+    for r in reasons:
+        for pattern, repl in NORMALIZE:
+            r = pattern.sub(repl, r)
+        lines.add(r)
+    return hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()[:8]
+
+
 def run_state(d):
     g = run(GUARD + ["check", "-catalog", f"{d}/catalog.json", "-namespaces", f"{d}/ns", "-accepted", ACCEPTED])
     out = g.stdout + g.stderr
@@ -127,7 +150,7 @@ def run_state(d):
         text = out.decode("utf-8", "replace").splitlines()
         reasons = [l.strip() for l in text if l.strip().startswith("!")] if g.returncode == 1 else text
         kind = "stop" if g.returncode == 1 else "error"
-        guard = f"{kind}:{hashlib.sha256(chr(10).join(sorted(reasons)).encode()).hexdigest()[:8]}"
+        guard = f"{kind}:{fingerprint(reasons)}"
     books = []
     for i, r in enumerate(READERS):
         path = f"{d}/book{i}.jsonl"
