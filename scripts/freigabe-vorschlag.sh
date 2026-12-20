@@ -1,0 +1,114 @@
+#!/bin/sh
+# Prepares the release of the BSI's newest state (ADR 0005, point 6): the job "pruefen" of
+# .github/workflows/freigabe.yml runs exactly this, and so can anyone locally.
+#
+# It decides (freigabe kandidat) and, for a candidate, writes the new released state into the
+# working tree, checks it with the form guard, both readers, the replay, the differential test and
+# the mutations harness, commits it locally and writes the pull request's texts and a patch. It
+# never pushes. Every outcome is written to <out>/urteil.json; the job "melden" acts on it.
+#
+#   urteil       what happens next
+#   nichts       nothing
+#   warten       nothing yet: the settle time has not passed
+#   halt-*       an issue for a person, with the reasons in <out>/gruende.txt (halt-fehler: a step of
+#                this script itself failed after the decision)
+#   freigabe     a pull request: <out>/freigabe.bundle with the release commit, <out>/basis with the
+#                commit it is based on, <out>/body.md and <out>/kommentar.md
+#
+# A Git bundle, not a patch: it carries the commit with its objects byte for byte. A text patch loses
+# the carriage returns of the BSI's CSV files (found in a rehearsal on the state of 2026-12-18).
+#
+# Usage: freigabe-vorschlag.sh <BSI clone> <ref> <out> <freigabe> <formguard> <factbook> <second reader>
+# Run from a clean working tree of this repository. Exit codes: 0 an urteil was written (also every
+# halt), 2 usage or setup error.
+
+set -u
+bsi="${1:-}"; ref="${2:-}"; out="${3:-}"; fg="${4:-}"; guard="${5:-}"; reader="${6:-}"; reader2="${7:-}"
+if [ -z "$bsi" ] || [ -z "$ref" ] || [ -z "$out" ] || [ ! -x "$fg" ] || [ ! -x "$guard" ] || [ ! -x "$reader" ] || [ ! -x "$reader2" ]; then
+  echo "usage: freigabe-vorschlag.sh <BSI clone> <ref> <out> <freigabe> <formguard> <factbook> <second reader>" >&2
+  exit 2
+fi
+for v in fg guard reader reader2; do
+  eval "p=\$$v"
+  case "$p" in /*) ;; *) eval "$v=\$PWD/\$p" ;; esac
+done
+top=$(git rev-parse --show-toplevel) || exit 2
+cd "$top" || exit 2
+folder=conformance/states/freigabe
+mkdir -p "$out" || exit 2
+[ -z "$(ls -A "$out")" ] || { echo "freigabe-vorschlag: $out is not empty" >&2; exit 2; }
+[ -z "$(git status --porcelain)" ] || { echo "freigabe-vorschlag: the working tree is not clean" >&2; exit 2; }
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+
+# halt <urteil> <reason> [<file with details>]: write the urteil, undo the working tree, stop.
+halt() {
+  python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["urteil"]=sys.argv[2]; k["grund"]=sys.argv[3]; json.dump(k,open(sys.argv[1],"w"),indent=2)' "$out/urteil.json" "$1" "$2"
+  if [ -n "${3:-}" ] && [ -f "$3" ]; then head -c 20000 "$3" > "$out/gruende.txt"; fi
+  git reset -q --hard "$start"
+  git clean -q -f -d -- "$folder" # new files the BSI added, which reset leaves
+  echo "freigabe-vorschlag: $1: $2"
+  exit 0
+}
+
+start=$(git rev-parse HEAD) || exit 2
+"$fg" kandidat -bsi "$bsi" -ref "$ref" > "$out/urteil.json" || exit 2
+urteil=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["urteil"])' "$out/urteil.json")
+cand=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit",""))' "$out/urteil.json")
+echo "freigabe-vorschlag: $urteil ${cand:-}"
+[ "$urteil" = freigabe ] || exit 0
+
+# The released state before, from Git objects, for the report.
+mkdir -p "$work/alt" && git archive HEAD "$folder" | tar -x -C "$work/alt" || halt halt-fehler "the released state could not be read from HEAD"
+alt="$work/alt/$folder"
+
+"$fg" erzeugen -bsi "$bsi" -commit "$cand" -ref "$ref" > "$work/erzeugen.txt" 2>&1 || halt halt-erzeugen "freigabe erzeugen failed" "$work/erzeugen.txt"
+
+# The new state as the form guard and the readers read it.
+state="$work/state"
+{ mkdir -p "$state/ns" && cp "$folder/control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json" "$state/catalog.json" &&
+  cp "$folder"/documentation/namespaces/* "$state/ns/"; } || halt halt-fehler "the new state could not be prepared for the checks"
+
+code=0
+"$guard" check -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json > "$work/guard.txt" 2>&1 || code=$?
+case $code in
+  0) ;;
+  1) halt halt-form "the form guard stopped: the BSI changed the form of its data; a person accepts it by hand (ADR 0004)" "$work/guard.txt" ;;
+  *) halt halt-form "the form guard failed (exit $code)" "$work/guard.txt" ;;
+esac
+"$guard" accept -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json || halt halt-fehler "formguard accept failed"
+
+# Both readers, byte-identical, and the test vector of the new state.
+"$reader" -catalog "$state/catalog.json" -namespaces "$state/ns" -out "$work/book1.jsonl" 2> "$work/reader1.txt" || halt halt-leser "the Go reader rejected the state" "$work/reader1.txt"
+"$reader2" -catalog "$state/catalog.json" -namespaces "$state/ns" -out "$work/book2.jsonl" 2> "$work/reader2.txt" || halt halt-leser "the Python reader rejected the state" "$work/reader2.txt"
+cmp -s "$work/book1.jsonl" "$work/book2.jsonl" || halt halt-leser "the two readers wrote different fact books"
+fb1=$(grep -o 'fb1:[0-9a-f]*' "$work/reader1.txt")
+sum=$(sha256sum "$work/book1.jsonl" 2>/dev/null || shasum -a 256 "$work/book1.jsonl")
+echo "$cand $fb1 ${sum%% *}" >> conformance/states/factbook-vectors
+
+day=$(git -C "$bsi" log -1 --format=%cs "$cand")
+git add "$folder" conformance/states/accepted-form.json conformance/states/factbook-vectors || halt halt-fehler "git add failed"
+# The identity of the app grundschutz-docs-freigabe (user id from the GitHub API); the identity
+# check of this repository allows bots with a GitHub noreply address.
+git -c user.name="grundschutz-docs-freigabe[bot]" -c user.email="371425278+grundschutz-docs-freigabe[bot]@users.noreply.github.com" commit -q \
+  -m "chore(freigabe): release the BSI state of $day" -m "BSI commit $cand, prepared by scripts/freigabe-vorschlag.sh." -m "Refs: ADR-0005" ||
+  halt halt-fehler "the local commit failed"
+
+# Everything the pull request's checks will run, before anybody sees it.
+"$fg" pruefen > "$work/pruefen.txt" 2>&1 || halt halt-pruefen "freigabe pruefen found problems" "$work/pruefen.txt"
+PYTHON="${PYTHON:-python3.15}" sh scripts/replay-states.sh --freigabe "$guard" "$reader" "$reader2" > "$work/replay.txt" 2>&1 || halt halt-nachlauf "the replay of the released states failed" "$work/replay.txt"
+"${PYTHON:-python3.15}" scripts/differential.py "$state" "$work/differential" "$reader" "$reader2" > "$work/diff.txt" 2>&1 || halt halt-leser "the differential test of both readers failed" "$work/diff.txt"
+mcode=0
+"${PYTHON:-python3.15}" scripts/mutations.py "$state" "$work/mutations" conformance/states/accepted-form.json "$guard" \
+  conformance/mutations/known-failures.tsv conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py \
+  "$reader" "$reader2" > "$work/mutations.txt" 2>&1 || mcode=$?
+[ "$mcode" -eq 0 ] || halt halt-pruefstand "the mutations harness did not keep its expected outcomes (exit $mcode); a person reviews them" "$work/mutations.txt"
+
+"$fg" bericht -alt "$alt" -neu "$folder" -body "$out/body.md" -kommentar "$out/kommentar.md" > "$work/bericht.txt" 2>&1 ||
+  halt halt-fehler "freigabe bericht failed" "$work/bericht.txt"
+git bundle create -q "$out/freigabe.bundle" "$start..HEAD" || halt halt-fehler "git bundle create failed"
+echo "$start" > "$out/basis"
+python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["grund"]=sys.argv[2]; json.dump(k,open(sys.argv[1],"w"),indent=2)' \
+  "$out/urteil.json" "all checks passed; a pull request releases $cand"
+git reset -q --hard "$start"
+echo "freigabe-vorschlag: freigabe: patch, body and comment in $out"
