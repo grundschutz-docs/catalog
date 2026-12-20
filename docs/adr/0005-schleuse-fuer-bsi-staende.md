@@ -232,7 +232,9 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
 - **Zwei Merges hintereinander:** Die Felder der Ruhefrist sehen nur Commits, keine Merges (das galt schon vorher, mit
   12 Stunden fiel es nicht ins Gewicht). Der neueste freigegebene Stand wird deshalb zusätzlich gegen die Hauptlinie
   geprüft: Kein Commit dort darf innerhalb der Ruhefrist andere Eingaben haben. Gefunden in der unabhängigen
-  Durchsicht dieses Nachtrags.
+  Durchsicht dieses Nachtrags. Die zweite Durchsicht fand, dass die erste Umsetzung bei Commits mitten in einem Zweig
+  (7 der 20 Stände, auch dem neuesten) nichts prüfte; jetzt werden die Nachfahren des Commits mit der Hauptlinie
+  geschnitten, ein Test mit Gegenprobe hält das fest.
 - **Der Kandidat ist der Commit, seit dem die Eingaben auf `main` so sind wie an der Spitze.** Beide Wege entlang der
   Hauptlinie listen Commits ohne Pfadfilter und vergleichen die Eingaben selbst: Mit Pfadfilter lässt Git einen
   Merge weg, der einem seiner Eltern gleicht, auch mit `--full-history` (gemessen mit git 2.54). An allen 20 Commits

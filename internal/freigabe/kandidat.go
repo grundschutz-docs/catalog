@@ -145,6 +145,9 @@ func arrival(git Git, ref string) ([3]string, error) {
 			return found, err
 		}
 		if i == 0 {
+			if key == "" {
+				return found, fmt.Errorf("%s has none of the inputs", ref)
+			}
 			tip = key
 		} else if key != tip {
 			return found, nil

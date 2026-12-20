@@ -192,3 +192,39 @@ func TestCandidateIsWhereTheInputsArrived(t *testing.T) {
 		t.Fatalf("the revert five minutes ago is where the inputs arrived, not %s: %+v", c2, k)
 	}
 }
+
+// A released branch commit that is not the last commit of its branch (7 of
+// the 20 recorded states are such commits): the check along the main line
+// must still see a second merge (found in review: --first-parent together
+// with --ancestry-path listed nothing here).
+func TestTwoMergesAfterABranchCommitInTheMiddle(t *testing.T) {
+	r := newBSI(t)
+	c0 := r.commit(wechsel-86400, "first")
+	prev, _ := r.released(c0)
+	r.run(0, "checkout", "-q", "-b", "work")
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	c := r.commit(wechsel, "the released branch commit")
+	r.write("README.md", "more work on the branch")
+	r.commit(wechsel+60, "one more commit on the branch")
+	r.run(0, "checkout", "-q", "-b", "fix", "main")
+	r.write(NamespaceDir+"/tags.csv", "Tag\nneu\n")
+	r.commit(wechsel+120, "a fix forked from main")
+	r.run(0, "checkout", "-q", "main")
+	// On main before the merge, a change and its revert: they do not descend
+	// from c and must not count against it.
+	r.write(CatalogPath, `{"catalog":{"x":1}}`)
+	r.commit(wechsel+600, "a change on main")
+	r.write(CatalogPath, `{"catalog":{}}`)
+	r.commit(wechsel+900, "its revert")
+	r.run(wechsel+30*60, "merge", "-q", "--no-ff", "-m", "merge work", "work")
+	at := time.Unix(t0+wechsel+3*3600, 0)
+	f, _ := r.released(c)
+	if p := Compare(r.git, f, "main", prev, true, at); p != nil {
+		t.Fatalf("the merge of the same inputs is not a change: %v", p)
+	}
+	r.run(wechsel+35*60, "merge", "-q", "--no-ff", "-m", "merge fix", "fix")
+	f, _ = r.released(c)
+	if p := Compare(r.git, f, "main", prev, true, at); !strings.Contains(strings.Join(p, "\n"), "within the settle time") {
+		t.Fatalf("a second merge five minutes after the first was not seen: %v", p)
+	}
+}
