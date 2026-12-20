@@ -90,6 +90,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -121,7 +122,7 @@ jobs:
           done
           urteil=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["urteil"])' "$OUT/urteil.json")
           case "$urteil" in
-            nichts|warten|freigabe|halt-*) ;;
+            nichts|warten|offen|freigabe|halt-*) ;;
             *) echo "::error::unknown verdict"; exit 1 ;;
           esac
           case "$urteil" in *[!a-z-]*) echo "::error::unexpected characters in the verdict"; exit 1 ;; esac
@@ -161,6 +162,34 @@ jobs:
           echo "sha=$c" >> "$GITHUB_OUTPUT"
           echo "branch=freigabe/$(printf '%s' "$BSI" | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
+      # The gate runs every hour; a release pull request may wait days. Nothing here needs the app.
+      - name: Look after release pull requests that wait
+        if: steps.urteil.outputs.urteil == 'offen' || steps.urteil.outputs.urteil == 'freigabe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          URTEIL: ${{ steps.urteil.outputs.urteil }}
+          BSI: ${{ steps.urteil.outputs.commit }}
+        run: |
+          issue() { # issue <title> <body>: open once, while one with this title is open nothing more
+            open=$(gh issue list --state open --search "\"$1\" in:title" --json number --jq '.[0].number // empty')
+            [ -n "$open" ] || gh issue create --title "$1" --body "$2"
+          }
+          # The oldest open release pull request decides whether one has waited too long, not the newest.
+          oldest=$(gh pr list --state open --json headRefName,createdAt \
+            --jq '[.[] | select(.headRefName | startswith("freigabe/"))] | sort_by(.createdAt) | .[0].createdAt // empty')
+          if [ -n "$oldest" ] && [ $(( $(date +%s) - $(date -d "$oldest" +%s) )) -gt $((7 * 86400)) ]; then
+            issue "Freigabe wartet" "A release pull request has waited more than 7 days. Until one is merged, the website and rag stay on the state released before."
+          fi
+          # "offen": the branch of this BSI commit exists. Without an open pull request it was closed or
+          # never opened: a person decides, the gate does not retry.
+          if [ "$URTEIL" = offen ]; then
+            branch="freigabe/$(printf '%s' "$BSI" | cut -c1-12)"
+            if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+              issue "Freigabe: Zweig ohne offenen Pull Request" "The branch $branch exists, but no open pull request releases it. Open one by hand or delete the branch; the gate does not retry on its own."
+            fi
+          fi
+
       - name: Token of the app grundschutz-docs-freigabe
         if: steps.urteil.outputs.urteil == 'freigabe'
         id: app-token
@@ -183,12 +212,6 @@ jobs:
             open=$(GH_TOKEN="$ISSUES_TOKEN" gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$1\" in:title" --json number --jq '.[0].number // empty')
             [ -n "$open" ] || GH_TOKEN="$ISSUES_TOKEN" gh issue create --repo "$GITHUB_REPOSITORY" --title "$1" --body "$2"
           }
-          # The oldest open release pull request decides whether one has waited too long, not the newest.
-          oldest=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName,createdAt \
-            --jq '[.[] | select(.headRefName | startswith("freigabe/"))] | sort_by(.createdAt) | .[0].createdAt // empty')
-          if [ -n "$oldest" ] && [ $(( $(date +%s) - $(date -d "$oldest" +%s) )) -gt $((7 * 86400)) ]; then
-            issue "Freigabe wartet" "A release pull request has waited more than 7 days. Until one is merged, the website and rag stay on the state released before."
-          fi
           # A branch per BSI commit, never overwritten. A branch without an open pull request means the
           # pull request was closed or could not be opened: a person decides, the gate does not retry.
           if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
@@ -230,22 +253,29 @@ jobs:
                   echo "$fence"
                 fi
                 echo
-                echo "Nothing was released; the website and rag stay on the last released state. This issue is closed by the next run that finds nothing left to release."
+                echo "Nothing was released; the website and rag stay on the last released state. This issue is closed by the next run without a halt."
               } > "$RUNNER_TEMP/body.md"
+              # The gate runs every hour: a halt is shown once per reason. The key leaves out what changes
+              # from run to run without a new reason (numbers such as minutes, temporary paths, carriage returns), and is
+              # looked up only in what this workflow wrote, on every page of comments.
+              key=$( { printf '%s\n' "$URTEIL"; python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$OUT/urteil.json"
+                       [ ! -s "$OUT/gruende.txt" ] || cat "$OUT/gruende.txt"; } | tr -d '\r' |
+                     sed -E -e 's#/(tmp|home/runner)/[^[:space:]]*#<path>#g' -e 's/[0-9]+/N/g' | sha256sum | cut -c1-16)
+              printf '\n<!-- halt-key: %s -->\n' "$key" >> "$RUNNER_TEMP/body.md"
               if [ -z "$open" ]; then
                 gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
                 exit 0
               fi
-              # The gate runs every hour: a halt for the same reason is shown once, a new reason once more.
-              # Compared without the first line, which holds the run's address.
-              last=$(gh issue view "$open" --json body,comments --jq '[.body, .comments[].body] | last')
-              if [ "$(printf '%s\n' "$last" | tr -d '\r' | sed '1d')" = "$(sed '1d' "$RUNNER_TEMP/body.md")" ]; then
+              shown=$( { gh api "repos/$GH_REPO/issues/$open" --jq 'select(.user.login == "github-actions[bot]") | .body'
+                         gh api --paginate "repos/$GH_REPO/issues/$open/comments" --jq '.[] | select(.user.login == "github-actions[bot]") | .body'; } |
+                       grep -o 'halt-key: [0-9a-f]*' | tail -n 1 || true)
+              if [ "$shown" = "halt-key: $key" ]; then
                 echo "Issue #$open already shows this halt."
               else
                 gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
               fi
               ;;
-            nichts)
-              [ -z "$open" ] || gh issue close "$open" --comment "Nothing left to release: $RUN_URL"
+            nichts|offen)
+              [ -z "$open" ] || gh issue close "$open" --comment "The gate ran without a halt: $RUN_URL"
               ;;
           esac

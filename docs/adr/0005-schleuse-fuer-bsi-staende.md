@@ -226,8 +226,21 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
   innerhalb von Minuten abgelöst wurden, waren Commits auf Arbeitszweigen, und die nimmt die Schleuse seit dem ersten
   Teil dieses Nachtrags nicht mehr. Die 12 Stunden stammten aus der Zeit vor dieser Erkenntnis und wären nur noch
   Wartezeit gewesen. Die eine Stunde bleibt als Sicherung gegen einen Merge, den das BSI sofort berichtigt.
+- **Bewusst getragenes Risiko:** Am 13.08.2026 folgte auf einen Commit eines Arbeitszweigs nach 62 Minuten eine
+  Berichtigung. Käme so etwas auf der Hauptlinie vor, läge es knapp außerhalb der Stunde. Die Schleuse böte dann
+  einen zweiten Freigabe-PR an, und der Mensch, der freigibt, sieht beide.
+- **Zwei Merges hintereinander:** Die Felder der Ruhefrist sehen nur Commits, keine Merges (das galt schon vorher, mit
+  12 Stunden fiel es nicht ins Gewicht). Der neueste freigegebene Stand wird deshalb zusätzlich gegen die Hauptlinie
+  geprüft: Kein Commit dort darf innerhalb der Ruhefrist andere Eingaben haben. Gefunden in der unabhängigen
+  Durchsicht dieses Nachtrags.
+- **Der Kandidat ist der Commit, seit dem die Eingaben auf `main` so sind wie an der Spitze.** Beide Wege entlang der
+  Hauptlinie listen Commits ohne Pfadfilter und vergleichen die Eingaben selbst: Mit Pfadfilter lässt Git einen
+  Merge weg, der einem seiner Eltern gleicht, auch mit `--full-history` (gemessen mit git 2.54). An allen 20 Commits
+  der Hauptlinie seit dem ersten Stand trifft der neue Weg dieselbe Entscheidung wie der alte.
 - **Der Lauf ist stündlich** (Minute 17) statt täglich. Ein Lauf ohne neuen Stand hält kein Token und endet nach etwa
-  einer Minute. Ein Halt wird nur dann erneut kommentiert, wenn sich sein Grund geändert hat.
+  einer Minute. Liegt für den Kandidaten schon ein Freigabe-Zweig vor, lautet das Urteil „offen“: Die Prüfkette läuft
+  nicht erneut, der Lauf kümmert sich nur um den wartenden Pull Request. Ein Halt wird einmal je Grund kommentiert
+  (Schlüssel ohne Zahlen, Pfade und Wagenrückläufe); ein Lauf ohne Halt („nichts“ oder „offen“) schließt das Issue.
 - **Warum:** Zwischen einer Änderung beim BSI und der Website lagen bisher bis zu drei Tagestakte (Schleuse, Sync,
   Export) und eine Ruhefrist von 12 Stunden, im ungünstigsten Fall zwei bis drei Tage. Mit diesem Nachtrag liegt der
   Freigabe-Pull-Request etwa ein bis zwei Stunden nach dem Merge beim BSI vor; die Prüfung durch einen Menschen

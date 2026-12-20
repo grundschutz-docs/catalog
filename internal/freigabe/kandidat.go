@@ -50,14 +50,9 @@ func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandi
 		k.Grund = fmt.Sprintf("the released BSI commit %s is not on the BSI's %s any more; its history was rewritten", short(current.BSICommit), ref)
 		return k, nil
 	}
-	args := append([]string{"log", "-1", "--first-parent", "--format=%H %ct %cI", ref, "--"}, Inputs...)
-	out, err := git(args...)
+	f, err := arrival(git, ref)
 	if err != nil {
 		return k, err
-	}
-	f := strings.Fields(strings.TrimSpace(string(out)))
-	if len(f) != 3 {
-		return k, fmt.Errorf("unexpected git log line %q", strings.TrimSpace(string(out)))
 	}
 	t, err := strconv.ParseInt(f[1], 10, 64)
 	if err != nil {
@@ -123,6 +118,43 @@ func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandi
 	k.Urteil = Freigeben
 	k.Grund = fmt.Sprintf("the input change %s of %s has passed its settle time", short(cand), k.Datum)
 	return k, nil
+}
+
+// maxWalk bounds how far arrival goes back on the first-parent line.
+const maxWalk = 20000
+
+// arrival is the commit on the first-parent line of ref since which the
+// inputs are those at the tip of ref, as hash, committer time and committer
+// date: the oldest commit of the unbroken run, from the tip back, with the same
+// inputKey. Without a path filter, see nextMainChange.
+func arrival(git Git, ref string) ([3]string, error) {
+	var found [3]string
+	out, err := git("log", "--first-parent", fmt.Sprintf("--max-count=%d", maxWalk), "--format=%H %ct %cI", ref)
+	if err != nil {
+		return found, err
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	var tip string
+	for i, line := range lines {
+		f := strings.Fields(line)
+		if len(f) != 3 {
+			return found, fmt.Errorf("unexpected git log line %q", line)
+		}
+		key, err := inputKey(git, f[0])
+		if err != nil {
+			return found, err
+		}
+		if i == 0 {
+			tip = key
+		} else if key != tip {
+			return found, nil
+		}
+		found = [3]string{f[0], f[1], f[2]}
+	}
+	if len(lines) >= maxWalk {
+		return found, fmt.Errorf("the inputs at %s are unchanged for more than %d commits; not looking further", ref, maxWalk)
+	}
+	return found, nil
 }
 
 func sameEntries(a, b []entry) bool {

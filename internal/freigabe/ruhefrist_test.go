@@ -93,3 +93,102 @@ func TestFindCandidateOneHour(t *testing.T) {
 		t.Fatalf("a change 61 minutes old is a candidate: %+v", k)
 	}
 }
+
+// The settle time follows the commit's date, not the time of the run: a
+// commit half an hour before the change keeps 12 hours when the gate looks at
+// it two hours later.
+func TestSettleTimeOfTheCommitNotOfNow(t *testing.T) {
+	r := newBSI(t)
+	c1 := r.commit(wechsel-86400, "first")
+	cur, _ := r.released(c1)
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	c2 := r.commit(wechsel-30*60, "half an hour before the change")
+	twoHoursLater := time.Unix(t0+wechsel+90*60, 0)
+	if k, _ := FindCandidate(r.git, cur, "main", twoHoursLater); k.Urteil != Warten || !strings.Contains(k.Grund, "settle time is 12 hours") {
+		t.Fatalf("a commit from before the change must wait 12 hours: %+v", k)
+	}
+	f2, _ := r.released(c2)
+	if p := Compare(r.git, f2, "main", cur, true, twoHoursLater); !strings.Contains(strings.Join(p, "\n"), "settle time of 12 hours has not passed") {
+		t.Fatalf("a commit from before the change was accepted after two hours: %v", p)
+	}
+	// The folder check reads the instant, not the date as written:
+	// 00:30 at +01:00 is 23:30 UTC, before the change.
+	f2.BSIDatum = "2026-12-21T00:30:00+01:00"
+	f2.RuhefristStunden = 1
+	if p := strings.Join(checkFields(f2), "\n"); !strings.Contains(p, "expected 12") {
+		t.Fatalf("1 hour was accepted for a commit at 23:30 UTC: %v", p)
+	}
+	f2.BSIDatum = "2026-12-21T01:30:00+01:00"
+	if p := strings.Join(checkFields(f2), "\n"); strings.Contains(p, "ruhefrist_stunden") {
+		t.Fatalf("1 hour was refused for a commit at 00:30 UTC: %v", p)
+	}
+}
+
+// Two merges in a row: the settle time fields do not see the second merge
+// (they look at commits), so the newest state is also checked against the
+// first-parent line of main. A merge that brings only the same inputs onto
+// main is not a change.
+func TestTwoMergesInARow(t *testing.T) {
+	r := newBSI(t)
+	c0 := r.commit(wechsel-86400, "first")
+	prev, _ := r.released(c0)
+	r.run(0, "checkout", "-q", "-b", "a")
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	r.commit(wechsel-600, "work a")
+	r.run(0, "checkout", "-q", "main")
+	r.run(wechsel, "merge", "-q", "--no-ff", "-m", "merge a", "a")
+	m1 := r.run(0, "rev-parse", "HEAD")
+	r.run(0, "checkout", "-q", "-b", "b")
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,3\n")
+	r.commit(wechsel-300, "work b, dated before the first merge")
+	r.run(0, "checkout", "-q", "main")
+	r.run(wechsel+5*60, "merge", "-q", "--no-ff", "-m", "merge b", "b")
+
+	f1, _ := r.released(m1)
+	at := time.Unix(t0+wechsel+3*3600, 0)
+	if p := Compare(r.git, f1, "main", prev, true, at); !strings.Contains(strings.Join(p, "\n"), "within the settle time") {
+		t.Fatalf("a merge followed by another merge five minutes later was accepted as newest: %v", p)
+	}
+	if p := Compare(r.git, f1, "main", prev, false, at); p != nil {
+		t.Fatalf("as an earlier state it is a fact of the history, not a problem: %v", p)
+	}
+
+	// A released branch commit whose merge brings the same inputs half an hour later.
+	r2 := newBSI(t)
+	d0 := r2.commit(wechsel-86400, "first")
+	prev2, _ := r2.released(d0)
+	r2.run(0, "checkout", "-q", "-b", "work")
+	r2.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	branch := r2.commit(wechsel, "on a branch")
+	r2.run(0, "checkout", "-q", "main")
+	r2.run(wechsel+30*60, "merge", "-q", "--no-ff", "-m", "merge work", "work")
+	fb, _ := r2.released(branch)
+	if p := Compare(r2.git, fb, "main", prev2, true, at); p != nil {
+		t.Fatalf("the merge of the same inputs is not a change: %v", p)
+	}
+}
+
+// The candidate is the commit since which main has its inputs, not the tip:
+// a later commit that changes no input does not restart the settle time,
+// and an earlier one with the same inputs (before a change and its revert)
+// does not shorten it.
+func TestCandidateIsWhereTheInputsArrived(t *testing.T) {
+	r := newBSI(t)
+	c1 := r.commit(wechsel, "first")
+	cur, _ := r.released(c1)
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	c2 := r.commit(wechsel+3600, "change")
+	r.write("README.md", "not an input")
+	r.commit(wechsel+3*3600, "not an input")
+	if k, _ := FindCandidate(r.git, cur, "main", time.Unix(t0+wechsel+3*3600+60, 0)); k.Urteil != Freigeben || k.Commit != c2 {
+		t.Fatalf("want %s, two hours old, as candidate: %+v", c2, k)
+	}
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,3\n")
+	r.commit(wechsel+4*3600, "another change")
+	r.write(NamespaceDir+"/practices.csv", "Kürzel,UUID\nGC,2\n")
+	revert := r.commit(wechsel+4*3600+600, "revert to the inputs of c2")
+	k, _ := FindCandidate(r.git, cur, "main", time.Unix(t0+wechsel+4*3600+900, 0))
+	if k.Urteil != Warten || k.Commit != revert {
+		t.Fatalf("the revert five minutes ago is where the inputs arrived, not %s: %+v", c2, k)
+	}
+}
