@@ -8,6 +8,16 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
 
 ## [Unreleased]
 
+- Released BSI states: `conformance/states/freigabe/` holds the BSI's files of the newest released state unchanged,
+  with `freigabe.json` ([ADR 0005](docs/adr/0005-schleuse-fuer-bsi-staende.md)). An hourly gate proposes a new state
+  as a pull request after a settle time; it is released when a person merges it. The CI and the release workflow read
+  the released state; `conformance/bsi-head` is gone.
+- The settle time is one hour for BSI states from 21 December 2026 (twelve hours before), and the gate follows only the
+  main line of the BSI's repository (ADR 0005, addenda of 20 December 2026).
+- A released state has an identifier `fg1:` (SHA-256 of `freigabe.json`). Other repositories read it with
+  `reader/read_freigabe.py` (Python standard library only), which checks the size and SHA-256 of every file they
+  declare in a need file ([ADR 0006](docs/adr/0006-bedarf-und-kennung.md),
+  [specification freigabe-v1](docs/spec/freigabe-v1.md)).
 - The form guard compares a state with the last accepted state instead of the union of all of them, and records the
   characters of every text and CSV column ([ADR 0004](docs/adr/0004-formwaechter-letzter-stand.md)). It now also stops
   at the BSI commit `f0edb1b` of 13 August 2026. The fact books do not change.
