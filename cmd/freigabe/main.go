@@ -148,6 +148,13 @@ func checkCommit(git freigabe.Git, c string) ([]string, error) {
 		return nil, err
 	}
 	problems := freigabe.Check(tmp, fb1Func)
+	// A path that differs from the folder only in case would replace its files
+	// on a case-insensitive file system (macOS, Windows).
+	all, err := git("ls-tree", "-r", "-z", "--name-only", c)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, freigabe.CheckCase(all)...)
 	tree, err := git("ls-tree", "-r", c, "--", freigabe.Dir)
 	if err != nil {
 		return nil, err
@@ -160,7 +167,7 @@ func checkCommit(git freigabe.Git, c string) ([]string, error) {
 		}
 	}
 	if len(paths) > 0 {
-		attrs, err := git(append([]string{"check-attr", "-z", "--source", c, "text", "eol", "filter", "working-tree-encoding", "ident", "--"}, paths...)...)
+		attrs, err := git(append([]string{"check-attr", "-z", "--source", c, "text", "eol", "filter", "working-tree-encoding", "ident", "export-subst", "export-ignore", "--"}, paths...)...)
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +192,8 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 	jsonPath := freigabe.Dir + "/" + freigabe.FileName
 	// --full-history: Git would otherwise drop commits whose changes a later
 	// commit or a merge undoes, and exactly those must be seen.
-	out, err := own("log", "--reverse", "--topo-order", "--full-history", "--no-merges", "--format=%H", seit+"..HEAD", "--", freigabe.Dir, ".gitattributes")
+	// Merges are included: a merge can change the folder itself.
+	out, err := own("log", "--reverse", "--topo-order", "--full-history", "--format=%H", seit+"..HEAD", "--", freigabe.Dir, ".gitattributes")
 	if err != nil {
 		fmt.Fprintf(stderr, "freigabe: %v\n", err)
 		return 2
@@ -193,7 +201,6 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 	commits := strings.Fields(string(out))
 	if len(commits) == 0 {
 		fmt.Fprintln(stdout, "abgleichen: nothing in the folder changed since", seit)
-		return 0
 	}
 	var prev *freigabe.Freigabe
 	var prevData []byte
@@ -204,6 +211,7 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 		}
 		prevData = data
 	}
+	seitState, seitData := prev, prevData
 	type state struct {
 		label string
 		f     *freigabe.Freigabe
@@ -213,6 +221,11 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 	var states []state
 	for _, c := range commits {
 		label := c[:12]
+		if prev == nil {
+			if t, err := own("ls-tree", c, "--", freigabe.Dir); err == nil && len(t) == 0 {
+				continue // nothing released yet at this commit (for example .gitattributes before the folder)
+			}
+		}
 		ps, err := checkCommit(own, c)
 		if err != nil {
 			fmt.Fprintf(stderr, "freigabe: %s: %v\n", label, err)
@@ -243,6 +256,25 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 			problems = append(problems, st.label+": "+p)
 		}
 		fmt.Fprintf(stdout, "abgleichen: %s releases BSI %s (%s)\n", st.label, st.f.BSICommit[:12], st.f.BSIDatum)
+	}
+	// Whatever the history looks like, the end state counts: HEAD as a whole is
+	// checked and, if it differs from the state at seit, compared with the BSI.
+	head, err := checkCommit(own, "HEAD")
+	if err != nil {
+		fmt.Fprintf(stderr, "freigabe: HEAD: %v\n", err)
+		return 2
+	}
+	for _, p := range head {
+		problems = append(problems, "HEAD: "+p)
+	}
+	if data, err := own("show", "HEAD:"+jsonPath); err == nil && !bytes.Equal(data, seitData) {
+		if f, err := freigabe.Parse(data); err != nil {
+			problems = append(problems, "HEAD: "+err.Error())
+		} else {
+			for _, p := range freigabe.Compare(bsi, f, ref, seitState, true, now) {
+				problems = append(problems, "HEAD: "+p)
+			}
+		}
 	}
 	return report(stdout, "abgleichen", problems)
 }

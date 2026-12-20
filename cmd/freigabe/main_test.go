@@ -78,8 +78,11 @@ func setup(t *testing.T) (bsi, own *repo, c1, c2, base string) {
 	c2 = bsi.commit(86400, "second")
 
 	own = newRepo(t)
-	own.write(".gitattributes", "conformance/states/freigabe/** -text linguist-generated=true\n")
+	own.write("README.md", "repository\n")
 	base = own.commit(0, "base")
+	// Inside the compared range, before the folder exists (as on the branch that added it).
+	own.write(".gitattributes", "conformance/states/freigabe/** -text linguist-generated=true\n")
+	own.commit(10, "attributes")
 	t.Chdir(own.dir)
 	for i, c := range []string{c1, c2} {
 		if code := call(t, "erzeugen", "-bsi", bsi.dir, "-commit", c); code != 0 {
@@ -181,6 +184,68 @@ func TestAttributesForReadersCheckout(t *testing.T) {
 	}
 	if code := call(t, "pruefen"); code != 1 {
 		t.Fatalf("an attribute that changes bytes on checkout was not found: exit %d", code)
+	}
+}
+
+// A merge commit that changes the folder itself, with a freigabe.json forged
+// to match: neither a commit on either side nor the history shows it, only
+// the end state does.
+func TestEvilMergeIsFound(t *testing.T) {
+	bsi, own, _, _, _ := setup(t)
+	before := own.git(0, "rev-parse", "HEAD")
+	own.git(0, "checkout", "-q", "-b", "side")
+	own.write("NOTICE", "x")
+	own.commit(6000, "side")
+	own.git(0, "checkout", "-q", "main")
+	own.write("README.md", "y")
+	own.commit(6100, "main")
+	own.git(6200, "merge", "-q", "--no-commit", "side")
+	forgeMapping(t, own)
+	own.git(6200, "add", "-A")
+	own.git(6200, "commit", "-q", "-m", "Merge branch side")
+	if code := call(t, "pruefen"); code != 0 {
+		t.Fatalf("test setup: the forged folder must be consistent in itself, pruefen: exit %d", code)
+	}
+	if code := call(t, "abgleichen", "-bsi", bsi.dir, "-seit", before); code != 1 {
+		t.Fatalf("the evil merge was not found: exit %d", code)
+	}
+}
+
+// forgeMapping changes the mapping file and fixes freigabe.json to match.
+func forgeMapping(t *testing.T, own *repo) {
+	t.Helper()
+	dir := filepath.Join(own.dir, filepath.FromSlash(freigabe.Dir))
+	data, err := os.ReadFile(filepath.Join(dir, freigabe.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := freigabe.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged := []byte(`{"mapping":2}`)
+	own.write(freigabe.Dir+"/"+freigabe.MappingPath, string(forged))
+	for i := range f.Dateien {
+		if f.Dateien[i].Pfad == freigabe.MappingPath {
+			f.Dateien[i].Groesse, f.Dateien[i].Blob, f.Dateien[i].SHA256 = int64(len(forged)), freigabe.BlobID(forged), freigabe.SHA256(forged)
+		}
+	}
+	out, err := freigabe.Encode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.write(freigabe.Dir+"/"+freigabe.FileName, string(out))
+}
+
+// A folder that differs only in case would replace the released files on
+// macOS and Windows.
+func TestCaseVariantOfTheFolder(t *testing.T) {
+	_, own, _, _, _ := setup(t)
+	blob := own.git(0, "hash-object", "-w", "--stdin")
+	own.git(0, "update-index", "--add", "--cacheinfo", "100644,"+blob+",conformance/states/Freigabe/"+freigabe.MappingPath)
+	own.git(7000, "commit", "-q", "-m", "case")
+	if code := call(t, "pruefen"); code != 1 {
+		t.Fatalf("a case variant of the folder was not found: exit %d", code)
 	}
 }
 
