@@ -79,6 +79,19 @@ Genuine releases come from this repository only, built by its release workflow f
 
 How to read a fact book and get from a fact back to the BSI's wording: [`docs/using-a-release.md`](docs/using-a-release.md).
 
+## Use the BSI's files from here
+
+Instead of reading the BSI's repository, a program can read the released state in `conformance/states/freigabe/`: the
+BSI's files, unchanged, after the checks above. [`reader/read_freigabe.py`](reader/read_freigabe.py) (Python, standard
+library only) returns exactly the files a program declares in a `freigabe-bedarf.json`, each checked for size and
+SHA-256, together with the identifier of the state (`fg1:…`) and its provenance, or it refuses. The contract is in
+[`docs/spec/freigabe-v1.md`](docs/spec/freigabe-v1.md), sections 6 to 10; the decision in
+[ADR 0006](docs/adr/0006-bedarf-und-kennung.md).
+
+```sh
+python3 reader/read_freigabe.py conformance/states/freigabe freigabe-bedarf.json
+```
+
 ## Status
 
 **Early, with a first release.** [v0.1.0](https://github.com/grundschutz-docs/catalog/releases/tag/v0.1.0) holds the

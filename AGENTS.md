@@ -16,6 +16,7 @@ Decisions are in [docs/adr/](docs/adr/) (in German).
 sh scripts/setup-git.sh                       # once per clone: hooks and message template
 go vet ./... && go test ./...                 # Go, standard library only
 PYTHONPATH=python python3.15 -m unittest discover -s python/tests   # Python reader, standard library only
+python3.15 -m unittest discover -s reader/tests                     # reader of released states, copied by other repositories
 ```
 
 Replaying every BSI state and the differential test of both readers need a full clone of
