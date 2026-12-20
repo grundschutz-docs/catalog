@@ -13,3 +13,4 @@ Kommentare, Commit-Nachrichten, die Spezifikation und die übrigen Dateien des R
 | [0002](0002-faktenbuch-v1.md) | Faktenbuch v1: was ein Fakt ist | angenommen |
 | [0003](0003-releases.md) | Releases | angenommen |
 | [0004](0004-formwaechter-letzter-stand.md) | Der Formwächter vergleicht mit dem letzten angenommenen Stand | angenommen |
+| [0005](0005-schleuse-fuer-bsi-staende.md) | catalog gibt BSI-Stände frei und verteilt sie | angenommen |
