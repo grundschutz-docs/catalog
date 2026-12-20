@@ -1,13 +1,13 @@
 {
   "format": 1,
   "bsi_repository": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek",
-  "bsi_commit": "10f3c22898a4b15eb95fa228d78654cff32208e4",
-  "bsi_datum": "2026-10-30T09:59:42Z",
-  "fb1": "fb1:c01a6eddc6c5439f2cd54e4aab6bcce0e34a4c97393b5909720f6745ec7a3735",
+  "bsi_commit": "93fbe8319db7995bb03924beacfa9e933f3a2498",
+  "bsi_datum": "2026-11-23T14:52:31Z",
+  "fb1": "fb1:9824e941807e31bdaf774fcfcf3eb5bbaa7b640b26ca54e96259f35592882238",
   "ruhefrist_stunden": 12,
-  "ruhefrist_erfuellt": true,
-  "abgeloest_durch": null,
-  "abgeloest_nach_minuten": null,
+  "ruhefrist_erfuellt": false,
+  "abgeloest_durch": "14dfc44afbcf8a9ecd46caac62a728eb29f4f0cf",
+  "abgeloest_nach_minuten": 3,
   "urheber": "Bundesamt für Sicherheit in der Informationstechnik (BSI)",
   "lizenz": "CC-BY-SA-4.0",
   "lizenz_url": "https://creativecommons.org/licenses/by-sa/4.0/",
@@ -15,9 +15,9 @@
   "dateien": [
     {
       "pfad": "control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json",
-      "groesse": 5401489,
-      "blob": "5556ec838d04ac702e98a1c5121671d582ae0349",
-      "sha256": "592410c513691c18631402db3982dda6a4530dd6f2960868a6999017d311fa28"
+      "groesse": 5405475,
+      "blob": "cbeb5d57d92a063122dc1b17ef4c1d7e2d109a72",
+      "sha256": "9497c7a94207a2a1f3a20e00bcf72b95c062a8052c4f04a33dd5aaf79ac90d7a"
     },
     {
       "pfad": "control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json",
