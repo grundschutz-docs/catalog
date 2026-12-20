@@ -31,8 +31,9 @@ format directly keeps running through such a change and produces data that looks
 
 ## How catalog answers it
 
-- **A form guard** derives the shape of every state without a hand-picked feature list and stops when the shape is
-  new, a required field is missing, or a reference does not resolve. A person decides before anything is used.
+- **A form guard** derives the shape of every state without a hand-picked feature list and stops when the shape
+  differs from the last state a person accepted, a text holds a character never seen at its place, a required field is
+  missing, or a reference does not resolve. A person decides before anything is used.
 - **A binding specification** of the fact book ([`docs/spec/faktenbuch-v1.md`](docs/spec/faktenbuch-v1.md)): one line
   per practice, group, requirement and target object, facts and checksums instead of wording, defined to the byte.
 - **Two independent readers**, in Go and in Python, each written from the specification alone, without seeing the other.

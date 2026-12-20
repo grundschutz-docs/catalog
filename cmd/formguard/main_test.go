@@ -58,6 +58,14 @@ func TestAcceptThenCheck(t *testing.T) {
 		t.Fatalf("new CSV column: code %d, %s", code, out)
 	}
 
+	// An invisible character in a CSV cell has to stop (ADR 0004); the report
+	// shows the cell's column and the code point.
+	must(t, os.WriteFile(filepath.Join(ns, "practices.csv"), []byte("Kürzel,UUID\nG\u200bC,x\n"), 0o644))
+	code, out, _ = call("check", "-catalog", cat, "-namespaces", ns, "-accepted", acc)
+	if code != 1 || !strings.Contains(out, "new csv practices.csv column Kürzel char=U+200B") {
+		t.Fatalf("zero-width space in a CSV cell: code %d, %s", code, out)
+	}
+
 	// A missing namespace file has to stop.
 	must(t, os.Remove(filepath.Join(ns, "practices.csv")))
 	must(t, os.WriteFile(filepath.Join(ns, "other.csv"), []byte("A\n1\n"), 0o644))

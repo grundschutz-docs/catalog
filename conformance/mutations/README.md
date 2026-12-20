@@ -53,8 +53,12 @@ are stopped by more than one rule. So `expected-outcomes.tsv` records, for every
 what the guard did, with a short hash of the reasons it gave. Any other outcome fails the run, better or worse, until
 a person has looked at it; the run prints the guard's reasons for each difference and writes the new outcomes to
 `outcomes.tsv` in its work directory. This is how `conformance/states/expected-stops` works for the real states.
-Switching off one rule of the guard on purpose makes the run fail: the rule for new values of a closed enumeration
-changes nine outcomes, the rule for combining marks two.
+Switching off one rule of the guard on purpose makes the run fail (measured on 2026-12-20): the rule for new values of
+a closed enumeration changes nine outcomes, two of them to quiet; the character profile eleven, three to quiet;
+comparing with the union of all accepted states instead of the last one four, two to quiet (a third stays stopped by
+the required fields of the last state); the rule for combining marks two. That rule stops nothing on its own any more,
+since the character profile also sees the mark (`char=U+0308`), but its reason (`marks=combining`) is the one that
+tells a person the text is not NFC.
 
 The outcomes belong to one base state, the BSI commit in `conformance/bsi-head`. When it moves, run the script, read
 every difference, and then replace the expected file.

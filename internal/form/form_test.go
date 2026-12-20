@@ -41,6 +41,7 @@ var testNS = Namespace{
 	Files:   []string{"practices.csv", "readme.md"},
 	Headers: map[string][]string{"practices.csv": {"Kürzel", "UUID"}},
 	Rows:    map[string]int{"practices.csv": 2},
+	Cells:   map[string][][]string{"practices.csv": {{"GC", "u1"}, {"Ä\u00a0B", "u2"}}},
 }
 
 func derive(t *testing.T, doc string, ns Namespace, known []string) *Form {
@@ -56,8 +57,8 @@ func derive(t *testing.T, doc string, ns Namespace, known []string) *Form {
 	return f
 }
 
-// accepted is the union of the old and the new form, like the real accepted
-// shape: it contains both kinds of identifiers.
+// accepted is the shape after accepting the old and then the new form, like the
+// real accepted shape: the new form, with the old one in Earlier.
 func accepted(t *testing.T) *Form {
 	t.Helper()
 	acc := Accept(&Form{Format: FormatVersion}, derive(t, oldForm, testNS, nil))
@@ -104,16 +105,26 @@ func TestDeriveStatements(t *testing.T) {
 	}
 }
 
-func TestBothFormsAreQuiet(t *testing.T) {
+// The last accepted form is quiet; an earlier accepted form stops and is
+// reported as coming back (ADR 0004).
+func TestEarlierFormComesBack(t *testing.T) {
 	acc := accepted(t)
-	for name, doc := range map[string]string{"old": oldForm, "new": newForm} {
-		if r := Compare(acc, derive(t, doc, testNS, acc.Enums)); r.Stopped() {
-			t.Errorf("%s form stopped: %v", name, r.Stop)
+	if r := Compare(acc, derive(t, newForm, testNS, acc.Enums)); r.Stopped() {
+		t.Fatalf("last accepted form stopped: %v", r.Stop)
+	}
+	r := Compare(acc, derive(t, oldForm, testNS, acc.Enums))
+	if !r.Stopped() || !has(r.Stop, "back control.id shapes=kennung") {
+		t.Fatalf("earlier form: want a stop with \"back control.id shapes=kennung\", got %v", r.Stop)
+	}
+	for _, s := range r.Stop {
+		if strings.HasPrefix(s, "new ") {
+			t.Errorf("the earlier form had %q, it must be reported as back", s)
 		}
 	}
 }
 
-// Each change must stop the state, measured against the union of both forms.
+// Each change must stop the state, measured against the last accepted state
+// (the new form, with the old one in Earlier).
 func TestChangesThatMustStop(t *testing.T) {
 	acc := accepted(t)
 	csvNS := func(cols ...string) Namespace {
@@ -155,10 +166,16 @@ func TestChangesThatMustStop(t *testing.T) {
 		{"CSV file missing", newForm, Namespace{Files: []string{"readme.md"}, Headers: map[string][]string{}, Rows: map[string]int{}}},
 		{"CSV without rows", newForm, Namespace{Files: testNS.Files, Headers: testNS.Headers, Rows: map[string]int{"practices.csv": 0}}},
 		{"new file", newForm, Namespace{Files: append([]string{"neu.txt"}, testNS.Files...), Headers: testNS.Headers, Rows: testNS.Rows}},
+		// characters (ADR 0004): invisible ones and letters of another script
+		{"zero-width space in a statement", strings.Replace(newForm, `"prose":"Text."`, "\"prose\":\"Te\u200bxt.\"", 1), testNS},
+		{"soft hyphen in a statement", strings.Replace(newForm, `"prose":"Text."`, "\"prose\":\"Te\u00adxt.\"", 1), testNS},
+		{"Cyrillic a in a title", strings.Replace(newForm, `"title":"B"`, "\"title\":\"B\u0430\"", 1), testNS},
+		{"zero-width space in a CSV cell", newForm, Namespace{Files: testNS.Files, Headers: testNS.Headers, Rows: testNS.Rows,
+			Cells: map[string][][]string{"practices.csv": {{"G\u200bC", "u1"}, {"Ä\u00a0B", "u2"}}}}},
 	}
 	for _, c := range cases {
 		cur := derive(t, c.doc, c.ns, acc.Enums)
-		if c.doc != newForm && strings.Join(cur.Statements, "\n") == strings.Join(derive(t, newForm, testNS, acc.Enums).Statements, "\n") &&
+		if strings.Join(cur.Statements, "\n") == strings.Join(derive(t, newForm, testNS, acc.Enums).Statements, "\n") &&
 			strings.Join(cur.Required, "\n") == strings.Join(derive(t, newForm, testNS, acc.Enums).Required, "\n") && len(cur.problems) == 0 {
 			t.Errorf("%s: the replacement did not change the fixture", c.name)
 			continue
@@ -178,17 +195,108 @@ func TestMetadataDoesNotStop(t *testing.T) {
 	}
 }
 
-// A field that was accepted once and comes back must not stop again; a field
-// that is not in every accepted state is not required.
-func TestAcceptedUnionIsQuiet(t *testing.T) {
+// A field the last accepted state did not have stops when it comes back, even
+// if an earlier state had it; a field every element of the last accepted state
+// had is required, even if an earlier state lacked it.
+func TestComparedWithLastState(t *testing.T) {
 	without := derive(t, newForm, testNS, nil)
 	with := derive(t, strings.Replace(newForm, `{"name":"label","value":"GC.1.1"}`, `{"name":"label","value":"GC.1.1"},{"name":"selten","value":"x"}`, 1), testNS, nil)
 	acc := Accept(Accept(&Form{Format: FormatVersion}, with), without)
 	if r := Compare(acc, without); r.Stopped() {
-		t.Fatalf("state without the rare prop stopped: %v", r.Stop)
+		t.Fatalf("last accepted state stopped: %v", r.Stop)
 	}
-	if r := Compare(acc, with); r.Stopped() {
-		t.Fatalf("rare prop coming back stopped: %v", r.Stop)
+	if r := Compare(acc, with); !r.Stopped() || !has(r.Stop, "back subcontrol.props[selten] card=1") {
+		t.Fatalf("rare prop coming back: want a stop with back, got %v", r.Stop)
+	}
+	if !has(acc.Earlier, "subcontrol.props[selten] card=1") || has(acc.Statements, "subcontrol.props[selten] card=1") {
+		t.Fatalf("the rare prop must be in Earlier only: %v", acc.Earlier)
+	}
+
+	acc = Accept(Accept(&Form{Format: FormatVersion}, without), with)
+	if !has(acc.Required, "subcontrol.props[selten]") {
+		t.Fatalf("a prop every subcontrol of the last state has must be required: %v", acc.Required)
+	}
+	if r := Compare(acc, without); !r.Stopped() || !has(r.Stop, "required subcontrol.props[selten]: present in 0 of 1") {
+		t.Fatalf("required prop missing: want a stop, got %v", r.Stop)
+	}
+}
+
+// A character any accepted state had at its path does not stop when it comes
+// back; characters come and go with the text (ADR 0004).
+func TestCharacterSeenBeforeIsQuiet(t *testing.T) {
+	bullet := strings.Replace(newForm, `"prose":"Unter."`, "\"prose\":\"\u2022 Unter.\"", 1)
+	with := derive(t, bullet, testNS, nil)
+	const stmt = "subcontrol.parts[statement].prose char=U+2022"
+	if !has(with.Statements, stmt) {
+		t.Fatalf("missing statement %q", stmt)
+	}
+	acc := Accept(Accept(&Form{Format: FormatVersion}, with), derive(t, newForm, testNS, nil))
+	if r := Compare(acc, derive(t, bullet, testNS, acc.Enums)); r.Stopped() {
+		t.Fatalf("a character seen before stopped: %v", r.Stop)
+	}
+	// Counter-check: without the earlier state the same character stops.
+	fresh := Accept(&Form{Format: FormatVersion}, derive(t, newForm, testNS, nil))
+	if r := Compare(fresh, derive(t, bullet, testNS, fresh.Enums)); !has(r.Stop, "new "+stmt) {
+		t.Fatalf("a new character did not stop: %v", r.Stop)
+	}
+}
+
+// Only a statement derived as a character statement is let through from
+// Earlier: an enumeration value that merely ends in " char=..." is not.
+func TestValueThatLooksLikeACharacterStatement(t *testing.T) {
+	odd := strings.Replace(newForm, `"value":"erhöht"`, `"value":"x char=Latin"`, 1)
+	acc := Accept(Accept(&Form{Format: FormatVersion}, derive(t, odd, testNS, nil)), derive(t, newForm, testNS, nil))
+	if r := Compare(acc, derive(t, odd, testNS, acc.Enums)); !has(r.Stop, "back control.props[sec_level] value=x char=Latin") {
+		t.Fatalf("an enumeration value coming back must stop: %v", r.Stop)
+	}
+}
+
+func TestCharClass(t *testing.T) {
+	for r, want := range map[rune]string{
+		'ä': "Latin-1", 'ß': "Latin-1", 'À': "Latin-1", 'ÿ': "Latin-1", 'é': "Latin-1",
+		'×': "U+00D7", '÷': "U+00F7", 'µ': "U+00B5", '\u007f': "U+007F", '\t': "U+0009",
+		// look-alikes of ASCII and letters of other scripts are named one by one
+		'\u0430': "U+0430", '\u01c0': "U+01C0", '\u0131': "U+0131", '\uff21': "U+FF21", '\ufb01': "U+FB01",
+		'\u00ad': "U+00AD", '\u200b': "U+200B", '\u0308': "U+0308", '🔒': "U+1F512",
+	} {
+		if got := charClass(r); got != want {
+			t.Errorf("charClass(%U) = %s, want %s", r, got, want)
+		}
+	}
+}
+
+// Every character of a text counts, not only the first unusual one, and DEL is
+// not printable ASCII.
+func TestProfileSeesEveryCharacter(t *testing.T) {
+	f := derive(t, strings.Replace(newForm, `"prose":"Unter."`, "\"prose\":\"ä Unter\u00ad\u007f.\"", 1), testNS, nil)
+	for _, c := range []string{"Latin-1", "U+00AD", "U+007F"} {
+		if !has(f.Statements, "subcontrol.parts[statement].prose char="+c) {
+			t.Errorf("missing char=%s", c)
+		}
+	}
+}
+
+// Earlier carries statements over more than one accepted state, and only those
+// the last state does not have.
+func TestEarlierSpansStates(t *testing.T) {
+	a := derive(t, strings.Replace(newForm, `{"name":"label","value":"GC.1.1"}`, `{"name":"label","value":"GC.1.1"},{"name":"selten","value":"x"}`, 1), testNS, nil)
+	b := derive(t, newForm, testNS, nil)
+	c := derive(t, strings.Replace(newForm, `"title":"B"`, `"title":"B","remarks":"r"`, 1), testNS, nil)
+	acc := Accept(Accept(Accept(&Form{Format: FormatVersion}, a), b), c)
+	const rare, remarks = "subcontrol.props[selten] card=1", "control.remarks card=1"
+	if !has(acc.Earlier, rare) {
+		t.Fatalf("a statement of the first state is lost after two more states: %v", acc.Earlier)
+	}
+	if !has(acc.Statements, remarks) {
+		t.Fatal("a statement only the last state has is missing")
+	}
+	for _, e := range acc.Earlier {
+		if has(acc.Statements, e) {
+			t.Errorf("%q is in Statements and in Earlier", e)
+		}
+	}
+	if r := Compare(acc, a); !has(r.Stop, "back "+rare) {
+		t.Fatalf("the first state coming back: want back %s, got %v", rare, r.Stop)
 	}
 }
 
@@ -224,13 +332,20 @@ func TestParseRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(g.Statements, "\n") != strings.Join(f.Statements, "\n") || strings.Join(g.Required, "\n") != strings.Join(f.Required, "\n") {
+	if strings.Join(g.Statements, "\n") != strings.Join(f.Statements, "\n") || strings.Join(g.Required, "\n") != strings.Join(f.Required, "\n") ||
+		strings.Join(g.Earlier, "\n") != strings.Join(f.Earlier, "\n") {
 		t.Fatal("round trip changed the shape")
 	}
-	if _, err := Parse([]byte(`{"format":1,"enums":[],"required":[],"statements":[],"extra":1}`)); err == nil {
+	if _, err := Parse([]byte(`{"format":2,"enums":[],"required":[],"statements":[],"earlier":[],"extra":1}`)); err == nil {
 		t.Fatal("unknown field in accepted shape was accepted")
 	}
+	if _, err := Parse([]byte(`{"format":1,"enums":[],"required":[],"statements":[]}`)); err == nil || !strings.Contains(err.Error(), "ADR 0004") {
+		t.Fatalf("format 1 (the union) was accepted or not explained: %v", err)
+	}
 	if _, err := Parse([]byte(`{"format":2,"enums":[],"required":[],"statements":[]}`)); err == nil {
+		t.Fatal("a format 2 shape without earlier was accepted")
+	}
+	if _, err := Parse([]byte(`{"format":3,"enums":[],"required":[],"statements":[],"earlier":[]}`)); err == nil {
 		t.Fatal("unknown format version was accepted")
 	}
 }
