@@ -1,0 +1,4 @@
+# Released BSI states (ADR 0005): unchanged copies of the BSI's files. No line-end or other filter may change
+# their bytes, and GitHub collapses their diffs; what changed is checked against the BSI by blob ID
+# (freigabe abgleichen) and summarised in the pull request, not read in a 6 MB diff.
+conformance/states/freigabe/** -text linguist-generated=true

@@ -32,8 +32,10 @@ out=$(mktemp) || exit 2
 trap 'rm -f "$out"' EXIT
 
 # Tracked and untracked, not ignored files. -I skips binary files, -h would drop the
-# names, so it is not used.
-git grep --untracked -nIiP -f "$patterns" > "$out"
+# names, so it is not used. conformance/states/freigabe/ is left out: it holds the BSI's
+# own files, unchanged and checked by blob ID against the BSI (ADR 0005), so no text of
+# this project can be in it, and the BSI's wording would otherwise stop every release.
+git grep --untracked -nIiP -f "$patterns" -- . ':(exclude)conformance/states/freigabe/**' > "$out"
 [ $? -le 1 ] || { echo "check-public-text: git grep failed" >&2; exit 2; }
 
 # Extra files may lie outside the clone (CI writes them to $RUNNER_TEMP), so each is

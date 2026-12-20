@@ -13,4 +13,10 @@ restructured into a canonical form, and texts are replaced by checksums where
 noted. Those derived files, among them the fact books of a release, remain under
 CC BY-SA 4.0. REUSE.toml lists the affected paths in this repository.
 
+conformance/states/freigabe/ and its history hold unchanged copies of the BSI's
+input files of every released state (the catalogue, the mapping file and the
+namespace files), under CC BY-SA 4.0 with the BSI as the author. Nothing in
+them is changed. Each freigabe.json names the source commit, the author, the
+licence and that nothing was changed (docs/spec/freigabe-v1.md).
+
 This is not an official BSI offering.
