@@ -60,8 +60,8 @@ the required fields of the last state); the rule for combining marks two. That r
 since the character profile also sees the mark (`char=U+0308`), but its reason (`marks=combining`) is the one that
 tells a person the text is not NFC.
 
-The outcomes belong to one base state, the BSI commit in `conformance/bsi-head`. When it moves, run the script, read
-every difference, and then replace the expected file.
+The outcomes belong to one base state, the newest released BSI state in `conformance/states/freigabe/` (ADR 0005).
+When a new state is released, run the script, read every difference, and then replace the expected file.
 
 ## Contract of `attacks.py`
 

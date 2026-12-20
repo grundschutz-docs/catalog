@@ -52,13 +52,16 @@ format directly keeps running through such a change and produces data that looks
 
 ## Verify it yourself
 
-You need Go 1.27, Python 3.15 and a full clone of
-[`BSI-Bund/Stand-der-Technik-Bibliothek`](https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek).
+You need Go 1.27 and Python 3.15. The BSI's files of every released state are in this repository
+(`conformance/states/freigabe/`, [ADR 0005](docs/adr/0005-schleuse-fuer-bsi-staende.md)); to recompute from the source
+instead, add a full clone of [`BSI-Bund/Stand-der-Technik-Bibliothek`](https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek).
 
 ```sh
 go build -o formguard ./cmd/formguard && go build -o factbook ./cmd/factbook
-# replays every state up to conformance/bsi-head through the form guard and both readers,
-# and compares fingerprints and checksums with conformance/states/factbook-vectors
+# replays every released state through the form guard and both readers, and compares
+# fingerprints and checksums with conformance/states/factbook-vectors
+sh scripts/replay-states.sh --freigabe ./formguard ./factbook python/factbook-py
+# the same states, read from the BSI's own commits
 sh scripts/replay-states.sh <path to the BSI clone> ./formguard ./factbook python/factbook-py
 ```
 

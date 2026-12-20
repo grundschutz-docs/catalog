@@ -316,7 +316,8 @@ label placeholder that named no parameter before.
 
 ## 8. Test vectors
 
-`conformance/states/factbook-vectors` holds, for every BSI state up to `conformance/bsi-head`, the commit, `fb1` and
+`conformance/states/factbook-vectors` holds, for every released BSI state (`conformance/states/freigabe/`,
+[freigabe-v1](freigabe-v1.md)), the commit, `fb1` and
 the SHA-256 of the whole fact book. Two independent implementations (Go in `internal/factbook`, Python in
 `python/factbook`) produce these values byte for byte; every pull request checks both against them. The fact books
 themselves are not stored: they can be rebuilt from the BSI repository.
