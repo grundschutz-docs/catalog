@@ -88,11 +88,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Compare the released states of this pull request with the BSI repository
-        if: github.event_name == 'pull_request'
+      # Every commit since the base of the pull request, or since the state of main before a push, that changes the
+      # released states is checked and, if it releases a new one, compared with the BSI repository.
+      - name: Compare the released states of this change with the BSI repository
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
+          echo "$BASE" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::no base commit to compare from"; exit 1; }
+          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
+            echo "::error::no base commit (new branch?); nothing would be compared"; exit 1
+          fi
           git -C bsi rev-parse --verify origin/main > /dev/null
           "$RUNNER_TEMP/freigabe" abgleichen -bsi "$GITHUB_WORKSPACE/bsi" -ref origin/main -seit "$BASE"
 

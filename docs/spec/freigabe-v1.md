@@ -13,7 +13,9 @@ The **inputs** of a BSI state are, in [`BSI-Bund/Stand-der-Technik-Bibliothek`](
 
 - `control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json`,
 - `control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json`,
-- every entry of `documentation/namespaces/` (not recursive).
+- every entry of `documentation/namespaces/` (not recursive). An entry name MUST start with a letter or digit and
+  contain only ASCII letters, digits, `.`, `_` and `-`; a state with any other name, or with a link, submodule or
+  directory there, is not released until this text says how to handle it.
 
 An **input change** is a commit on the BSI's `main` that changes at least one input. A **released state** is the
 content of all inputs at one such commit, copied byte for byte.
@@ -30,7 +32,9 @@ Nothing else is in the folder. A file in the folder that is not listed in `freig
 
 **Every commit on `main` that changes `freigabe.json` is one released state**, and the order of those commits is the
 order of the states. The newest released state is the folder at the newest commit. Earlier states are read from the
-history of this repository (`git log -- conformance/states/freigabe/freigabe.json`), never from the BSI's.
+history of this repository, never from the BSI's:
+`git log --reverse --topo-order --full-history --no-merges -- conformance/states/freigabe/freigabe.json`. Without
+`--full-history`, Git drops commits whose change a later commit undoes.
 
 ## 3. `freigabe.json`
 
@@ -81,13 +85,16 @@ commits behind merges), and `d` the difference of their committer times.
   `n`, `abgeloest_nach_minuten` is `d` in whole minutes, rounded down.
 - Otherwise `ruhefrist_erfuellt` is `true` and both other fields are `null`.
 
+Committer clocks are not ordered: if `n` has an earlier committer time than `c`, `d` is taken as 0.
+
 These are facts about the BSI's history, not a verdict on the state. A state is released as new only when it is
 `true` and at least `ruhefrist_stunden` hours old. States with `false` exist only from the backfill of the history
 before this text (ADR 0005, point 5).
 
 ## 5. Checks in this repository
 
-Without the BSI repository, on every change (`freigabe pruefen`):
+Without the BSI repository, on every change (`freigabe pruefen`), on the folder as Git stores it at `HEAD` (from Git
+objects, not from the working tree) and on the working tree:
 
 - `freigabe.json` has exactly the fields above, in the byte form above, `format` 1;
 - `pfad` values are unique, sorted, relative, without `.`, `..` or empty parts, and each is one of the inputs of
@@ -95,9 +102,14 @@ Without the BSI repository, on every change (`freigabe pruefen`):
 - every listed file is in the folder as a regular file (no link) with Git mode `100644`, with the listed size, blob ID
   and SHA-256, at most 64 MiB for the catalog and 16 MiB for every other file;
 - no other file is in the folder;
-- the fact book of these files has the listed `fb1`.
+- the fact book of these files has the listed `fb1`;
+- no Git attribute lets Git change the bytes of a listed file: `text` is unset (`.gitattributes` holds
+  `conformance/states/freigabe/** -text`), and `eol`, `filter`, `working-tree-encoding` and `ident` are unspecified.
 
-With the BSI repository, when a pull request changes the folder (`freigabe abgleichen`):
+With the BSI repository, for a pull request and for every push to `main` (`freigabe abgleichen`): every commit since
+the base that changes the folder or `.gitattributes`, oldest first, with the full history, so that a merge or a later
+commit cannot hide one. Each is checked as above; one that releases a new state (its `freigabe.json` differs from the
+state before) is also compared:
 
 - `bsi_commit` is reachable from the BSI's `main`;
 - it is a descendant of the `bsi_commit` of the state before;

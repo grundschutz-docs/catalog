@@ -329,6 +329,29 @@ func CheckModes(lsFiles []byte) []string {
 	return problems
 }
 
+// CheckAttributes checks the output of `git check-attr -z text eol filter
+// working-tree-encoding ident -- <files>`: no attribute may let Git change the
+// bytes of a released file on checkout or commit. text must be unset (the
+// "-text" in .gitattributes), the others unspecified.
+func CheckAttributes(out []byte) []string {
+	var problems []string
+	f := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	if len(f)%3 != 0 {
+		return []string{"unexpected output of git check-attr"}
+	}
+	for i := 0; i+2 < len(f); i += 3 {
+		file, attr, value := f[i], f[i+1], f[i+2]
+		want := "unspecified"
+		if attr == "text" {
+			want = "unset"
+		}
+		if value != want {
+			problems = append(problems, fmt.Sprintf("%s: attribute %s is %q, expected %s (it could change the bytes)", file, attr, value, want))
+		}
+	}
+	return problems
+}
+
 // readRegular reads a regular file (not a link) of at most limit bytes.
 func readRegular(p string, limit int64) ([]byte, error) {
 	before, err := os.Lstat(p)

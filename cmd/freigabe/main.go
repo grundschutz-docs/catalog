@@ -6,16 +6,19 @@
 //	freigabe abgleichen -bsi DIR -seit COMMIT [-ref main]
 //
 // erzeugen replaces the folder with the state of a BSI commit. pruefen checks
-// the folder in the working tree without the BSI repository. abgleichen
-// checks every commit after COMMIT (in this repository) that changes
-// freigabe.json against the BSI repository, oldest first; the newest one must
-// have passed its settle time.
+// the folder as Git stores it at HEAD, and as it is in the working tree,
+// without the BSI repository. abgleichen checks every commit after COMMIT (in
+// this repository) that changes the folder or .gitattributes, oldest first,
+// with the full history (a merge must not hide a commit); a commit that
+// releases a new state is compared with the BSI repository and with the state
+// before it, and the newest one must have passed its settle time.
 //
 // Run from inside this repository. Exit codes: 0 as expected, 1 problems
 // found, 2 usage or setup error.
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,6 +37,9 @@ import (
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, time.Now()))
 }
+
+// fb1Func computes fb1; a variable so that tests can stand in for the fact book.
+var fb1Func freigabe.FB1Func = fb1
 
 func fb1(catalog []byte, namespaces map[string][]byte) (string, error) {
 	book, err := factbook.Build(catalog, namespaces)
@@ -82,7 +88,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 			fmt.Fprintf(stderr, "freigabe: %v\n", err)
 			return 2
 		}
-		f, files, err := freigabe.Build(git, *commit, *ref, fb1)
+		f, files, err := freigabe.Build(git, *commit, *ref, fb1Func)
 		if err != nil {
 			fmt.Fprintf(stderr, "freigabe: %v\n", err)
 			return 1
@@ -95,13 +101,16 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		return 0
 
 	case "pruefen":
-		problems := freigabe.Check(dir, fb1)
-		modes, err := freigabe.GitIn(repo)("ls-files", "-s", "--", freigabe.Dir)
+		// What Git stores at HEAD is what every reader gets; the working tree is
+		// checked as well, so that a local filter or an uncommitted change shows.
+		problems, err := checkCommit(freigabe.GitIn(repo), "HEAD")
 		if err != nil {
 			fmt.Fprintf(stderr, "freigabe: %v\n", err)
 			return 2
 		}
-		problems = append(problems, freigabe.CheckModes(modes)...)
+		for _, p := range freigabe.Check(dir, fb1Func) {
+			problems = append(problems, "working tree: "+p)
+		}
 		return report(stdout, "pruefen", problems)
 
 	case "abgleichen":
@@ -126,9 +135,44 @@ func notShallow(git freigabe.Git) error {
 	return nil
 }
 
-// compare checks every commit in seit..HEAD that changes freigabe.json,
-// oldest first, against the BSI repository and against the state released
-// before it.
+// checkCommit checks the folder as it is stored at commit c: its content
+// (from Git objects, not from the working tree), the Git mode of every file,
+// and that no attribute at c can change bytes on checkout.
+func checkCommit(git freigabe.Git, c string) ([]string, error) {
+	tmp, err := os.MkdirTemp("", "freigabe-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	if err := export(git, c, tmp); err != nil {
+		return nil, err
+	}
+	problems := freigabe.Check(tmp, fb1Func)
+	tree, err := git("ls-tree", "-r", c, "--", freigabe.Dir)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, freigabe.CheckModes(lsTreeAsLsFiles(tree))...)
+	var paths []string
+	for _, line := range strings.Split(strings.TrimRight(string(tree), "\n"), "\n") {
+		if _, p, ok := strings.Cut(line, "\t"); ok {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) > 0 {
+		attrs, err := git(append([]string{"check-attr", "-z", "--source", c, "text", "eol", "filter", "working-tree-encoding", "ident", "--"}, paths...)...)
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, freigabe.CheckAttributes(attrs)...)
+	}
+	return problems, nil
+}
+
+// compare checks every commit in seit..HEAD that changes the folder or
+// .gitattributes, oldest first. Every one is checked on its own; one that
+// releases a new state is also compared with the BSI repository and with the
+// state released before it.
 func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Writer) int {
 	own := freigabe.GitIn(repo)
 	bsi := freigabe.GitIn(bsiDir)
@@ -139,50 +183,47 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 		}
 	}
 	jsonPath := freigabe.Dir + "/" + freigabe.FileName
-	out, err := own("log", "--reverse", "--format=%H", seit+"..HEAD", "--", jsonPath)
+	// --full-history: Git would otherwise drop commits whose changes a later
+	// commit or a merge undoes, and exactly those must be seen.
+	out, err := own("log", "--reverse", "--topo-order", "--full-history", "--no-merges", "--format=%H", seit+"..HEAD", "--", freigabe.Dir, ".gitattributes")
 	if err != nil {
 		fmt.Fprintf(stderr, "freigabe: %v\n", err)
 		return 2
 	}
 	commits := strings.Fields(string(out))
 	if len(commits) == 0 {
-		fmt.Fprintln(stdout, "abgleichen: no released state changed since", seit)
+		fmt.Fprintln(stdout, "abgleichen: nothing in the folder changed since", seit)
 		return 0
 	}
 	var prev *freigabe.Freigabe
+	var prevData []byte
 	if data, err := own("show", seit+":"+jsonPath); err == nil {
 		if prev, err = freigabe.Parse(data); err != nil {
 			fmt.Fprintf(stderr, "freigabe: state released before %s: %v\n", seit, err)
 			return 1
 		}
+		prevData = data
+	}
+	type state struct {
+		label string
+		f     *freigabe.Freigabe
+		prev  *freigabe.Freigabe
 	}
 	var problems []string
-	for i, c := range commits {
-		tmp, err := os.MkdirTemp("", "freigabe-")
-		if err != nil {
-			fmt.Fprintf(stderr, "freigabe: %v\n", err)
-			return 2
-		}
-		defer os.RemoveAll(tmp)
-		if err := export(own, c, tmp); err != nil {
-			fmt.Fprintf(stderr, "freigabe: %v\n", err)
-			return 2
-		}
+	var states []state
+	for _, c := range commits {
 		label := c[:12]
-		for _, p := range freigabe.Check(tmp, fb1) {
-			problems = append(problems, label+": "+p)
-		}
-		modes, err := own("ls-tree", "-r", c, "--", freigabe.Dir)
+		ps, err := checkCommit(own, c)
 		if err != nil {
-			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			fmt.Fprintf(stderr, "freigabe: %s: %v\n", label, err)
 			return 2
 		}
-		for _, p := range freigabe.CheckModes(lsTreeAsLsFiles(modes)) {
+		for _, p := range ps {
 			problems = append(problems, label+": "+p)
 		}
-		data, err := os.ReadFile(filepath.Join(tmp, freigabe.FileName))
+		data, err := own("show", c+":"+jsonPath)
 		if err != nil {
-			problems = append(problems, label+": "+err.Error())
+			problems = append(problems, label+": no "+freigabe.FileName)
 			continue
 		}
 		f, err := freigabe.Parse(data)
@@ -190,12 +231,18 @@ func compare(repo, bsiDir, ref, seit string, now time.Time, stdout, stderr io.Wr
 			problems = append(problems, label+": "+err.Error())
 			continue
 		}
-		newest := i == len(commits)-1
-		for _, p := range freigabe.Compare(bsi, f, ref, prev, newest, now) {
-			problems = append(problems, label+": "+p)
+		if prev != nil && bytes.Equal(data, prevData) {
+			continue // the same released state; its files were checked above
 		}
-		fmt.Fprintf(stdout, "abgleichen: %s releases BSI %s (%s)\n", label, f.BSICommit[:12], f.BSIDatum)
-		prev = f
+		states = append(states, state{label, f, prev})
+		prev, prevData = f, data
+	}
+	for i, st := range states {
+		newest := i == len(states)-1
+		for _, p := range freigabe.Compare(bsi, st.f, ref, st.prev, newest, now) {
+			problems = append(problems, st.label+": "+p)
+		}
+		fmt.Fprintf(stdout, "abgleichen: %s releases BSI %s (%s)\n", st.label, st.f.BSICommit[:12], st.f.BSIDatum)
 	}
 	return report(stdout, "abgleichen", problems)
 }
