@@ -1,6 +1,6 @@
 # 0007: Der Formwächter prüft auch die Mapping-Datei
 
-Status: vorgeschlagen, 2026-12-27
+Status: angenommen, 2026-12-27
 
 ## Kontext
 
@@ -93,4 +93,6 @@ Grenzen:
 - Der Formwächter, `scripts/freigabe-vorschlag.sh`, der Nachlauf, der Prüfstand und der Text des Freigabe-Pull-Requests
   ändern sich. `docs/releasing-by-hand.md` wird angepasst.
 - Faktenbücher, ihre Spezifikation, Fingerabdrücke und Releases ändern sich nicht. Leser der freigegebenen Stände auch nicht.
+- Umsetzung in dieser Reihenfolge: erst die Formprüfung mit dem Nachlauf über alle Stände, dann die Angriffe, zuletzt die
+  Schleuse. Bis dahin hält sie wie bisher bei jeder Änderung der Mapping-Datei an.
 - ADR 0005 bekommt bei Punkt 6 einen Verweis hierher, sobald dieser ADR angenommen und umgesetzt ist.
