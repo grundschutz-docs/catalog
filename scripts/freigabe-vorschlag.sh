@@ -20,6 +20,12 @@
 # A Git bundle, not a patch: it carries the commit with its objects byte for byte. A text patch loses
 # the carriage returns of the BSI's CSV files (found in a rehearsal on the state of 2026-12-18).
 #
+# By hand, after a halt-form or halt-mapping (docs/releasing-by-hand.md): with ACCEPT_HALT=<BSI commit>
+# a person accepts the halt of exactly this state. The script then goes on, records the stop in
+# expected-stops, and commits as the person, not as the app. Every other check still halts, except the
+# mutations harness: its differences are left in <out> for review, and the pull request's checks fail
+# until they are dealt with. The workflow never sets this; "melden" refuses a commit made this way.
+#
 # Usage: freigabe-vorschlag.sh <BSI clone> <ref> <out> <freigabe> <formguard> <factbook> <second reader>
 # Run from a clean working tree of this repository. Exit codes: 0 an urteil was written (also every
 # halt), 2 usage or setup error.
@@ -34,6 +40,12 @@ for v in fg guard reader reader2; do
   eval "p=\$$v"
   case "$p" in /*) ;; *) eval "$v=\$PWD/\$p" ;; esac
 done
+accept="${ACCEPT_HALT:-}"
+hand="" # the halts a person accepted, empty in every other run
+if [ -n "$accept" ] && ! printf '%s' "$accept" | grep -Eqx '[0-9a-f]{40}'; then
+  echo "freigabe-vorschlag: ACCEPT_HALT must be a full BSI commit (40 hex digits)" >&2
+  exit 2
+fi
 top=$(git rev-parse --show-toplevel) || exit 2
 cd "$top" || exit 2
 folder=conformance/states/freigabe
@@ -58,7 +70,20 @@ start=$(git rev-parse HEAD) || exit 2
 urteil=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["urteil"])' "$out/urteil.json")
 cand=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("commit",""))' "$out/urteil.json")
 echo "freigabe-vorschlag: $urteil ${cand:-}"
-[ "$urteil" = freigabe ] || exit 0
+case "$urteil" in
+  freigabe) ;;
+  halt-mapping) [ -n "$accept" ] || exit 0 ;;
+  *) exit 0 ;;
+esac
+# What a person looked at is one state, not whatever is newest now.
+if [ -n "$accept" ] && [ "$accept" != "$cand" ]; then
+  echo "freigabe-vorschlag: ACCEPT_HALT names $accept, but the newest state is $cand; look at that one" >&2
+  exit 2
+fi
+if [ "$urteil" = halt-mapping ]; then
+  hand="halt-mapping"
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$out/urteil.json" > "$out/gruende.txt"
+fi
 
 # A branch per BSI commit, never overwritten (see .github/workflows/freigabe.yml): if it exists, the
 # state was prepared and offered before. Read without a token; exit code 2 means no such branch.
@@ -89,7 +114,10 @@ code=0
 "$guard" check -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json > "$work/guard.txt" 2>&1 || code=$?
 case $code in
   0) ;;
-  1) halt halt-form "the form guard stopped: the BSI changed the form of its data; a person accepts it by hand (ADR 0004)" "$work/guard.txt" ;;
+  1) [ -n "$accept" ] || halt halt-form "the form guard stopped: the BSI changed the form of its data; a person accepts it by hand (ADR 0004)" "$work/guard.txt"
+     hand="${hand:+$hand }halt-form"
+     cat "$work/guard.txt" >> "$out/gruende.txt"
+     echo "$cand" >> conformance/states/expected-stops ;;
   *) halt halt-form "the form guard failed (exit $code)" "$work/guard.txt" ;;
 esac
 "$guard" accept -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json || halt halt-fehler "formguard accept failed"
@@ -103,11 +131,19 @@ sum=$(sha256sum "$work/book1.jsonl" 2>/dev/null || shasum -a 256 "$work/book1.js
 echo "$cand $fb1 ${sum%% *}" >> conformance/states/factbook-vectors
 
 day=$(git -C "$bsi" log -1 --format=%cs "$cand")
-git add "$folder" conformance/states/accepted-form.json conformance/states/factbook-vectors || halt halt-fehler "git add failed"
+git add "$folder" conformance/states/accepted-form.json conformance/states/factbook-vectors conformance/states/expected-stops || halt halt-fehler "git add failed"
 # The identity of the app grundschutz-docs-freigabe (user id from the GitHub API); the identity
-# check of this repository allows bots with a GitHub noreply address.
-git -c user.name="grundschutz-docs-freigabe[bot]" -c user.email="371425278+grundschutz-docs-freigabe[bot]@users.noreply.github.com" commit -q \
-  -m "chore(freigabe): release the BSI state of $day" -m "BSI commit $cand, prepared by scripts/freigabe-vorschlag.sh." -m "Refs: ADR-0005" ||
+# check of this repository allows bots with a GitHub noreply address. A halt accepted by hand is
+# committed by the person who accepted it, with their own Git identity.
+note=""
+if [ -z "$hand" ]; then
+  set -- -c user.name="grundschutz-docs-freigabe[bot]" -c user.email="371425278+grundschutz-docs-freigabe[bot]@users.noreply.github.com"
+else
+  set --
+  note=" Accepted by hand: $hand."
+fi
+git "$@" commit -q -m "chore(freigabe): release the BSI state of $day" \
+  -m "BSI commit $cand, prepared by scripts/freigabe-vorschlag.sh.$note" -m "Refs: ADR-0005" ||
   halt halt-fehler "the local commit failed"
 
 # Everything the pull request's checks will run, before anybody sees it.
@@ -118,13 +154,25 @@ mcode=0
 "${PYTHON:-python3.15}" scripts/mutations.py "$state" "$work/mutations" conformance/states/accepted-form.json "$guard" \
   conformance/mutations/known-failures.tsv conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py \
   "$reader" "$reader2" > "$work/mutations.txt" 2>&1 || mcode=$?
-[ "$mcode" -eq 0 ] || halt halt-pruefstand "the mutations harness did not keep its expected outcomes (exit $mcode); a person reviews them" "$work/mutations.txt"
+if [ "$mcode" -ne 0 ]; then
+  [ -n "$hand" ] || halt halt-pruefstand "the mutations harness did not keep its expected outcomes (exit $mcode); a person reviews them" "$work/mutations.txt"
+  cp "$work/mutations.txt" "$out/mutations.txt" || halt halt-fehler "the report of the mutations harness could not be kept"
+  # Missing when a mutation raised: then attacks.py needs a change first.
+  [ ! -f "$work/mutations/outcomes.tsv" ] || cp "$work/mutations/outcomes.tsv" "$out/outcomes.tsv"
+fi
 
-"$fg" bericht -alt "$alt" -neu "$folder" -body "$out/body.md" -kommentar "$out/kommentar.md" > "$work/bericht.txt" 2>&1 ||
+"$fg" bericht ${hand:+-halt "$hand"} -alt "$alt" -neu "$folder" -body "$out/body.md" -kommentar "$out/kommentar.md" > "$work/bericht.txt" 2>&1 ||
   halt halt-fehler "freigabe bericht failed" "$work/bericht.txt"
 git bundle create -q "$out/freigabe.bundle" "$start..HEAD" || halt halt-fehler "git bundle create failed"
 echo "$start" > "$out/basis"
 python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["grund"]=sys.argv[2]; json.dump(k,open(sys.argv[1],"w"),indent=2)' \
-  "$out/urteil.json" "all checks passed; a pull request releases $cand"
+  "$out/urteil.json" "all checks passed; a pull request releases $cand" || halt halt-fehler "the verdict could not be written"
+if [ -n "$hand" ]; then
+  python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["urteil"]="freigabe"; k["grund"]=sys.argv[2]; json.dump(k,open(sys.argv[1],"w"),indent=2)' \
+    "$out/urteil.json" "accepted by hand: $hand; the pull request is opened by hand (docs/releasing-by-hand.md)"
+  echo "freigabe-vorschlag: accepted by hand ($hand). Read every reason before you push:"
+  cat "$out/gruende.txt"
+  [ "$mcode" -eq 0 ] || echo "freigabe-vorschlag: the mutations harness did not keep its expected outcomes (exit $mcode): review $out/mutations.txt"
+fi
 git reset -q --hard "$start"
 echo "freigabe-vorschlag: freigabe: patch, body and comment in $out"

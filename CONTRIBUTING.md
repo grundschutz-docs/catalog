@@ -38,6 +38,7 @@ go build -o freigabe ./cmd/freigabe
 ./freigabe pruefen
 sh scripts/replay-states.sh --freigabe ./formguard ./factbook python/factbook-py
 ./freigabe abgleichen -bsi <path to the BSI clone> -seit origin/main
+# after a halt of the gate: docs/releasing-by-hand.md
 # release a new BSI state into conformance/states/freigabe/ (one commit per state)
 ./freigabe erzeugen -bsi <path to the BSI clone> -commit <BSI commit>
 # what the hourly gate (.github/workflows/freigabe.yml) decides and prepares, run locally from a clean

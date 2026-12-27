@@ -267,6 +267,10 @@ jobs:
                   echo "$fence"
                 fi
                 echo
+                case "$URTEIL" in halt-form|halt-mapping)
+                  echo "To look at this state and release it by hand: [docs/releasing-by-hand.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/releasing-by-hand.md)."
+                  echo ;;
+                esac
                 echo "Nothing was released; the website and rag stay on the last released state. This issue is closed by the next run without a halt."
               } > "$RUNNER_TEMP/body.md"
               # The gate runs again and again: a halt is shown once per reason (scripts/halt_key.py). The key

@@ -41,7 +41,11 @@ var urlRE = regexp.MustCompile(`(?i)https?://`)
 // BuildReport compares the fact books of the released state and of the new
 // state. oldTexts and newTexts map a requirement's UUID to its texts by name
 // (titel, anforderung, erlaeuterung, ...), read from the two catalogs.
-func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[string]string, oldF, newF *Freigabe) Report {
+//
+// halt names the halts a person accepted by hand (docs/releasing-by-hand.md);
+// it is empty for a state the gate let through. The body never claims a quiet
+// form guard for a state it stopped at.
+func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[string]string, oldF, newF *Freigabe, halt string) Report {
 	req := func(book []Entry) map[string]Entry {
 		m := map[string]Entry{}
 		for _, e := range book {
@@ -122,7 +126,11 @@ func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[str
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Releases the BSI state `%s` of %s (ADR 0005). The released state before it is `%s`.\n\n", newF.BSICommit, newF.BSIDatum, oldF.BSICommit)
-	b.WriteString("The form guard accepted the form, both readers wrote the same fact book, and the mutations harness kept its expected outcomes; the checks of this pull request compare every file with the BSI repository again.\n\n")
+	if halt == "" {
+		b.WriteString("The form guard accepted the form, both readers wrote the same fact book, and the mutations harness kept its expected outcomes; the checks of this pull request compare every file with the BSI repository again.\n\n")
+	} else {
+		fmt.Fprintf(&b, "**The gate stopped at this state (`%s`), and a person accepted it by hand** (docs/releasing-by-hand.md). Both readers wrote the same fact book; the checks of this pull request compare every file with the BSI repository again.\n\n**What the BSI changed, and why it is accepted:** TODO\n\n", halt)
+	}
 	b.WriteString("| | |\n|---|---|\n")
 	fmt.Fprintf(&b, "| Requirements before / after | %d / %d |\n", len(o), len(n))
 	fmt.Fprintf(&b, "| New | %d |\n| Removed | %d |\n| Renumbered (same UUID) | %d |\n| Obligation level changed | %d |\n| With changed texts | %d |\n| Changed files | %d |\n\n",
