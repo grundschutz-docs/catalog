@@ -25,7 +25,7 @@ import time
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-BSI = None  # the BSI clone, from the command line
+BSI = None  # the BSI clone, set at the end from the argument
 FOLDER = "conformance/states/freigabe"
 STATES = "conformance/states"
 CATALOG = "control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json"
