@@ -66,16 +66,20 @@ def root(m):
     return m["mapping-collection"]
 
 
+def next_year(meta, time):
+    """A time in January of the year after last-modified: later than the base state, whatever its date."""
+    return "%d-01-15T%s" % (int(meta["last-modified"][:4]) + 1, time)
+
+
 def release(m):
-    need(root(m)["metadata"]["last-modified"] < "2027-01-15T08:00:00Z", "an older last-modified")
     root(m)["uuid"] = new_uuid(0)
-    root(m)["metadata"]["last-modified"] = "2027-01-15T08:00:00Z"
+    root(m)["metadata"]["last-modified"] = next_year(root(m)["metadata"], "08:00:00Z")
 
 
 def release_catalog(d):
     d["catalog"]["uuid"] = new_uuid(1)
-    d["catalog"]["metadata"]["last-modified"] = "2027-01-15T08:00:00Z"
-    d["catalog"]["metadata"]["version"] = "2027-01-15T07:59:58.120000+00:00"
+    meta = d["catalog"]["metadata"]
+    meta["last-modified"], meta["version"] = next_year(meta, "08:00:00Z"), next_year(meta, "07:59:58.120000+00:00")
 
 
 def prop(o, name):
@@ -362,7 +366,7 @@ def _(m, d):
           "Another time format. Comparing it as text with older editions gives wrong results.")
 def _(m, d):
     release(m)
-    root(m)["metadata"]["last-modified"] = "2027-01-15T08:00:00.307172+00:00"
+    root(m)["metadata"]["last-modified"] = root(m)["metadata"]["last-modified"].replace("Z", ".307172+00:00")
 
 
 @mutation("props-ns-documented", "Props of the metadata use the documented namespace", "unclear",
