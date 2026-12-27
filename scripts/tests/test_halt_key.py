@@ -69,7 +69,7 @@ class SameReason(unittest.TestCase):
         self.same("a\r\nb\r\n", "b\na\n")
 
 
-class CommandLine(unittest.TestCase):
+class Script(unittest.TestCase):
     def run_script(self, gruende=None):
         with tempfile.TemporaryDirectory() as d:
             urteil, reasons = pathlib.Path(d, "urteil.json"), pathlib.Path(d, "gruende.txt")
