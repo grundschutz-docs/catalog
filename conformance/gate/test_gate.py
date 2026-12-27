@@ -37,14 +37,18 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != 
 ENV |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHON": sys.executable}
 
-# Stand-ins for the second reader; {reader} is the real one.
+# Stand-ins for one of the programs the script calls; {tool} is the real one.
 REJECTS = """#!/bin/sh
 echo "stub: rejected" >&2; exit 1
 """
 DISAGREES = """#!/bin/sh
-"{reader}" "$@" || exit
+"{tool}" "$@" || exit
 while [ "$1" != -out ]; do shift; done
 echo "{{}}" >> "$2"
+"""
+FAILS_AT = """#!/bin/sh
+case "$* " in "%s "*) echo "stub: $1 failed"; exit %d ;; esac
+exec "{tool}" "$@"
 """
 STUB_REPLAY = """#!/bin/sh
 case " ${STUB_FAIL:-} " in *" replay "*) echo "stub: replay failed"; exit 1 ;; esac
@@ -175,9 +179,9 @@ class World:
         return commit
 
     def run(self, name, change=None, hours=2, orphan=False, stub=False, fail="", accept="", offered=False,
-            reader="", spoil=None):
-        """Runs the script on one BSI state. accept: "this" state or "other"; reader: a stand-in for the
-        second reader; spoil: called with the result just before the run."""
+            replace=None, spoil=None):
+        """Runs the script on one BSI state. accept: "this" state or "other"; replace: stand-ins for
+        programs, by name; spoil: called with the result just before the run."""
         r = Result()
         r.world, r.name = self, name
         r.bsi = self.bsi_state(name, change, hours, orphan)
@@ -197,18 +201,20 @@ class World:
                 (r.repo / "scripts" / path).write_text(text)
             git(r.repo, "commit", "-q", "-a", "-m", "stubs")
         r.start = git(r.repo, "rev-parse", "HEAD")
-        reader2 = "python/factbook-py"
-        if reader:
-            reader2 = str(self.tmp / f"{name}-reader")
-            pathlib.Path(reader2).write_text(reader.format(reader=r.repo / "python/factbook-py"))
-            os.chmod(reader2, 0o755)
+        programs = {t: str(self.tools / t) for t in ("freigabe", "formguard", "factbook")}
+        programs["factbook-py"] = str(r.repo / "python/factbook-py")
+        for program, text in (replace or {}).items():
+            path = self.tmp / f"{name}-{program}"
+            path.write_text(text.format(tool=programs[program]))
+            path.chmod(0o755)
+            programs[program] = str(path)
         if spoil:
             spoil(r)
         env = ENV | {"STUB_FAIL": fail}
         if accept:
             env["ACCEPT_HALT"] = r.bsi if accept == "this" else self.released
         p = subprocess.run(["sh", "scripts/freigabe-vorschlag.sh", str(self.bsi), name, str(r.out),
-                            *[str(self.tools / t) for t in ("freigabe", "formguard", "factbook")], reader2],
+                            *programs.values()],
                            cwd=r.repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         r.code, r.log = p.returncode, p.stdout + p.stderr
         r.verdict = json.loads(r.text("urteil.json") or "{}")
@@ -264,8 +270,16 @@ CASES = {
     "used-out": dict(change=new_text, spoil=used_out),
     "unsaved-work": dict(change=new_text, spoil=unsaved_work),
     "no-origin": dict(change=new_text, spoil=no_origin),
-    "reader-rejects": dict(change=new_text, stub=True, reader=REJECTS),
-    "readers-disagree": dict(change=new_text, stub=True, reader=DISAGREES),
+    "reader-rejects": dict(change=new_text, stub=True, replace={"factbook-py": REJECTS}),
+    "go-reader-rejects": dict(change=new_text, stub=True, replace={"factbook": REJECTS}),
+    "readers-disagree": dict(change=new_text, stub=True, replace={"factbook-py": DISAGREES}),
+    "erzeugen-fails": dict(change=new_text, stub=True, replace={"freigabe": FAILS_AT % ("erzeugen", 1)}),
+    "pruefen-fails": dict(change=new_text, stub=True, replace={"freigabe": FAILS_AT % ("pruefen", 1)}),
+    # Exit 2 is an error of the guard, not a halt a person may accept.
+    "guard-breaks": dict(change=new_text, stub=True, accept="this", replace={"formguard": FAILS_AT % ("check -catalog", 2)}),
+    "guard-breaks-mapping": dict(change=new_text, stub=True, accept="this",
+                                 replace={"formguard": FAILS_AT % ("check -mapping", 2)}),
+    "bericht-fails": dict(change=new_text, stub=True, replace={"freigabe": FAILS_AT % ("bericht", 1)}),
     "accept-other": dict(change=new_catalog_field, accept="other"),
     "accept-stub": dict(change=new_fields, accept="this", stub=True),
     "accept-moved-stub": dict(change=new_catalog_field, accept="this", stub=True, fail="mutations mapping"),
@@ -386,6 +400,7 @@ class Gate(unittest.TestCase):
 
     def test_the_readers_must_agree(self):
         self.halt("reader-rejects", "halt-leser", "the Python reader rejected the state", "stub: rejected")
+        self.halt("go-reader-rejects", "halt-leser", "the Go reader rejected the state", "stub: rejected")
         r = self.result("readers-disagree", "halt-leser")
         self.assertIn("different fact books", r.verdict["grund"])
 
@@ -425,7 +440,12 @@ class Gate(unittest.TestCase):
         self.assertNotIn("freigabe.bundle", r.files())
 
     def test_failing_checks_halt(self):
-        for name, verdict, text in (("replay-stub", "halt-nachlauf", "stub: replay failed"),
+        for name, verdict, text in (("erzeugen-fails", "halt-erzeugen", "stub: erzeugen failed"),
+                                    ("pruefen-fails", "halt-pruefen", "stub: pruefen failed"),
+                                    ("bericht-fails", "halt-fehler", "stub: bericht failed"),
+                                    ("guard-breaks", "halt-form", "the form guard failed (exit 2)"),
+                                    ("guard-breaks-mapping", "halt-fehler", "failed on the mapping file (exit 2)"),
+                                    ("replay-stub", "halt-nachlauf", "stub: replay failed"),
                                     ("differential-stub", "halt-leser", "stub: differential failed"),
                                     ("mutations-stub", "halt-pruefstand", "stub: mutations failed"),
                                     ("mapping-stub", "halt-pruefstand", "stub: mapping failed")):

@@ -33,6 +33,8 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
 - The form guard stops when the mapping file contradicts itself, and 64 attacks on that file run in CI and before every
   release ([conformance/mutations](conformance/mutations/README.md)).
 - When the form guard stops at the mapping file and at the catalog, the issue names both reasons.
+- The gate's script runs as a whole in CI, on BSI states made up for the test: every kind of stop, a release and a stop
+  accepted by hand ([conformance/gate](conformance/gate/test_gate.py)).
 
 ## [0.1.0] - 2026-12-19
 
