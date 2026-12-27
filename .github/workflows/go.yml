@@ -56,6 +56,11 @@ jobs:
           python3.12 -m unittest discover -s reader/tests
           python3.15 -m unittest discover -s reader/tests
 
+      - name: Tests of the scripts (scripts/tests)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3.15 -m unittest discover -s scripts/tests
+
       - name: gofmt
         run: |
           unformatted=$(gofmt -l .)

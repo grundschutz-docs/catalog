@@ -249,3 +249,12 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
   Export) und eine Ruhefrist von 12 Stunden, im ungünstigsten Fall zwei bis drei Tage. Mit diesem Nachtrag liegt der
   Freigabe-Pull-Request etwa ein bis zwei Stunden nach dem Merge beim BSI vor; die Prüfung durch einen Menschen
   bleibt. Website und rag fragen künftig ebenfalls stündlich nach einem neuen freigegebenen Stand (Etappen 3 und 4).
+
+## Nachtrag, 2026-12-27 (Schlüssel eines Halts)
+
+- **Der Schlüssel lässt nicht mehr alle Zahlen weg**, wie es der Nachtrag vom 2026-12-20, zweiter Teil, beschreibt.
+  So hatten verschiedene Gründe denselben Schlüssel, zum Beispiel `char=U+2013` und `char=U+2060` oder zwei
+  OSCAL-Versionen, und der neue Grund erschien nicht im offenen Issue. Angehalten hat die Schleuse trotzdem.
+- `scripts/halt_key.py` ersetzt nur noch, was sich ohne neuen Grund ändert: Minuten, temporäre Pfade, die Uhrzeiten im
+  Kopf von `diff -u` und Zählungen wie „present in 656 of 657“. Kommt später eine andere veränderliche Angabe hinzu,
+  kommentiert die Schleuse bei jedem Lauf. Das fällt auf und lässt sich beheben; ein verschluckter Grund fällt nicht auf.
