@@ -134,7 +134,7 @@ def run(cmd):
 
 
 # What a reason says about the content of the base state, not about the rule that fired: counts,
-# UUIDs and readable identifiers. They are replaced before hashing, and repeated lines are counted
+# positions, UUIDs and readable identifiers. They are replaced before hashing, and repeated lines are counted
 # once, so that a new released state with the same form leaves the fingerprints alone, while a rule
 # that starts or stops firing still changes them (README.md, "Expected outcomes").
 NORMALIZE = [
@@ -142,7 +142,9 @@ NORMALIZE = [
     (re.compile(r"present in [0-9]+ of [0-9]+"), "present in some"),
     (re.compile(r"occurs [0-9]+ times"), "occurs <n> times"),
     (re.compile(r"in [0-9]+ place\(s\)"), "in <n> place(s)"),
-    (re.compile(r"_?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<uuid>"),
+    (re.compile(r"_?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I), "<uuid>"),
+    (re.compile(r"at offset [0-9]+"), "at offset <n>"),
+    (re.compile(r"\b[A-Z]+(?:\.[0-9]+)+\.A[0-9]+-UA\.[0-9]+"), "<source>"),
     (re.compile(r"\b[A-Z]+(?:\.[0-9]+)+\b"), "<id>"),
 ]
 

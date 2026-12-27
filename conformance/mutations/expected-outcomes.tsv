@@ -82,7 +82,7 @@ content-practice-description-csv	quiet	unchanged
 json-minified	quiet	unchanged
 json-ascii-escaped	quiet	unchanged
 json-bom	error:e260c4a0	rejected
-json-duplicate-key	error:2d885c72	rejected
+json-duplicate-key	error:1535d178	rejected
 json-utf16	error:f73cf77f	rejected
 json-trailing-comma	error:8257aaca	rejected
 json-nan-value	error:10738ea5	rejected

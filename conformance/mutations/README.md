@@ -62,7 +62,8 @@ tells a person the text is not NFC.
 
 The fingerprint is taken over what a reason says about the rule, not about the content of the base state: before
 hashing, "present in 656 of 657" becomes "present in some" (and "present in 0 of 657" becomes "present in none"),
-UUIDs become `<uuid>`, readable identifiers such as `BES.2.2` become `<id>`, and repeated lines count once. Measured on
+UUIDs become `<uuid>`, readable identifiers such as `BES.2.2` become `<id>`, those of the compendium `<source>`,
+positions in JSON errors `<n>`, and repeated lines count once. Measured on
 2026-12-20 with the base state minus one requirement (GC.8.1): without this, 7 of 87 fingerprints moved; with it, none
 did, and switching off a rule changes exactly as many outcomes as before.
 
