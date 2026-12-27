@@ -16,7 +16,7 @@ type Urteil string
 const (
 	Nichts       Urteil = "nichts"        // no input changed since the released state
 	Warten       Urteil = "warten"        // the newest change is younger than the settle time
-	HaltMapping  Urteil = "halt-mapping"  // the mapping file changed; it has no form check yet
+	HaltMapping  Urteil = "halt-mapping"  // the mapping file changed; for now every change is checked by a person (ADR 0007)
 	HaltHistorie Urteil = "halt-historie" // the released commit is no longer on the BSI's main
 	Freigeben    Urteil = "freigabe"      // a candidate for release
 )
@@ -111,7 +111,7 @@ func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandi
 		for _, e := range entries {
 			if e.pfad == MappingPath && e.blob != released[MappingPath] {
 				k.Urteil = HaltMapping
-				k.Grund = fmt.Sprintf("the mapping file changed (blob %s, released %s); it has no form check yet, so a person checks it", short(e.blob), short(released[MappingPath]))
+				k.Grund = fmt.Sprintf("the mapping file changed (blob %s, released %s); for now a person checks every change of it (ADR 0007)", short(e.blob), short(released[MappingPath]))
 				return k, nil
 			}
 		}

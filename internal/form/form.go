@@ -91,6 +91,7 @@ type Form struct {
 	present  map[string]int  // presence token -> number of elements (or files) that have it
 	total    map[string]int  // kind -> number of elements
 	problems []string        // integrity problems
+	notes    []string        // see Report.Note
 	chars    map[string]bool // the character statements among Statements
 }
 
@@ -99,19 +100,27 @@ type Report struct {
 	Stop []string // reasons to stop
 	Info []string // reported, but do not stop
 	Gone []string // accepted statements not seen in the current state
+	Note []string // facts about the current state on its own, do not stop
 }
 
 // Stopped tells whether the current state must not be processed further.
 func (r Report) Stopped() bool { return len(r.Stop) > 0 }
 
 // Relevant tells whether a statement or presence token concerns content that
-// facts are read from. Metadata and back matter are reported without stopping,
-// except the OSCAL version.
+// facts are read from. Metadata, back matter and, in the mapping file, the
+// provenance are reported without stopping, except the OSCAL version.
 func Relevant(s string) bool {
-	if strings.HasPrefix(s, "catalog.metadata.oscal-version") {
-		return true
+	for _, p := range []string{"catalog.metadata.oscal-version", "collection.metadata.oscal-version"} {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
 	}
-	return !strings.HasPrefix(s, "catalog.metadata") && !strings.HasPrefix(s, "catalog.back-matter")
+	for _, p := range []string{"catalog.metadata", "catalog.back-matter", "collection.metadata", "collection.back-matter", "collection.provenance"} {
+		if strings.HasPrefix(s, p) {
+			return false
+		}
+	}
+	return true
 }
 
 // Namespace describes the namespace directory of a state.
@@ -134,42 +143,11 @@ func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 	if !ok {
 		return nil, errors.New(`document has no object "catalog"`)
 	}
-	d := &deriver{
-		statements: map[string]bool{},
-		shapes:     map[string]map[string]bool{},
-		marks:      map[string]map[string]bool{},
-		values:     map[string]map[string]bool{},
-		chars:      map[string]map[string]bool{},
-		classes:    map[rune]string{},
-		present:    map[string]int{},
-		total:      map[string]int{},
-		ids:        map[string]int{},
-		resources:  map[string]bool{},
-	}
+	d := newDeriver()
 	if err := d.element(cat, "catalog"); err != nil {
 		return nil, err
 	}
 	d.checkLinks()
-
-	for path, set := range d.shapes {
-		d.statements[path+" shapes="+join(set)] = true
-	}
-	for path, set := range d.marks {
-		d.statements[path+" marks="+join(set)] = true
-	}
-	known := set(knownEnums)
-	enums := map[string]bool{}
-	for path, vals := range d.values {
-		if len(vals) <= EnumMax || known[path] {
-			enums[path] = true
-			for v := range vals {
-				d.statements[path+" value="+v] = true
-			}
-		}
-	}
-	for e := range known { // an enumeration keeps its place even if the prop is gone
-		enums[e] = true
-	}
 
 	for _, name := range ns.Files {
 		d.statements["file "+name] = true
@@ -194,32 +172,14 @@ func Derive(doc any, ns Namespace, knownEnums []string) (*Form, error) {
 	d.total["file"] = 1
 	d.total["csv"] = 1
 
-	chars := map[string]bool{}
-	for path, set := range d.chars {
-		for c := range set {
-			chars[path+" char="+c] = true
-			d.statements[path+" char="+c] = true
-		}
-	}
-
-	required := []string{}
-	for token, n := range d.present {
-		if n == d.total[kindOf(token)] {
-			required = append(required, token)
-		}
-	}
-	sort.Strings(required)
-	sort.Strings(d.problems)
-	return &Form{
-		Format: FormatVersion, Enums: sortedKeys(enums), Required: required, Statements: sortedKeys(d.statements),
-		Earlier: []string{}, present: d.present, total: d.total, problems: d.problems, chars: chars,
-	}, nil
+	return d.form(knownEnums), nil
 }
 
 // Compare returns why current must stop, and what else changed, against accepted.
 func Compare(accepted, current *Form) Report {
 	var r Report
 	r.Stop = append(r.Stop, current.problems...)
+	r.Note = append(r.Note, current.notes...)
 	for _, token := range accepted.Required {
 		have := current.present[token]
 		want := current.total[kindOf(token)]
@@ -328,6 +288,67 @@ type deriver struct {
 	resources  map[string]bool            // back-matter resource uuids
 	links      []link
 	problems   []string
+	notes      []string // see Report.Note
+}
+
+func newDeriver() *deriver {
+	return &deriver{
+		statements: map[string]bool{},
+		shapes:     map[string]map[string]bool{},
+		marks:      map[string]map[string]bool{},
+		values:     map[string]map[string]bool{},
+		chars:      map[string]map[string]bool{},
+		classes:    map[rune]string{},
+		present:    map[string]int{},
+		total:      map[string]int{},
+		ids:        map[string]int{},
+		resources:  map[string]bool{},
+	}
+}
+
+// form closes a derived state: sets of values become statements, and paths that
+// every element of a kind has become required.
+func (d *deriver) form(knownEnums []string) *Form {
+	for path, set := range d.shapes {
+		d.statements[path+" shapes="+join(set)] = true
+	}
+	for path, set := range d.marks {
+		d.statements[path+" marks="+join(set)] = true
+	}
+	known := set(knownEnums)
+	enums := map[string]bool{}
+	for path, vals := range d.values {
+		if len(vals) <= EnumMax || known[path] {
+			enums[path] = true
+			for v := range vals {
+				d.statements[path+" value="+v] = true
+			}
+		}
+	}
+	for e := range known { // an enumeration keeps its place even if the prop is gone
+		enums[e] = true
+	}
+
+	chars := map[string]bool{}
+	for path, set := range d.chars {
+		for c := range set {
+			chars[path+" char="+c] = true
+			d.statements[path+" char="+c] = true
+		}
+	}
+
+	required := []string{}
+	for token, n := range d.present {
+		if n == d.total[kindOf(token)] {
+			required = append(required, token)
+		}
+	}
+	sort.Strings(required)
+	sort.Strings(d.problems)
+	return &Form{
+		Format: FormatVersion, Enums: sortedKeys(enums), Required: required, Statements: sortedKeys(d.statements),
+		Earlier: []string{}, present: d.present, total: d.total, problems: d.problems, notes: d.notes, chars: chars,
+	}
 }
 
 var insertRE = regexp.MustCompile(`\{\{\s*insert:\s*param,\s*([^}\s]+)\s*\}\}`)
@@ -423,7 +444,7 @@ func (d *deriver) fields(x any, path string, counts map[string]int, top bool) {
 				add(d.marks, path, "combining")
 			}
 			d.profile(path, s)
-			if path == "catalog.metadata.oscal-version" {
+			if path == "catalog.metadata.oscal-version" || path == "collection.metadata.oscal-version" || mappingEnums[path] {
 				d.statements[path+" value="+s] = true
 			}
 		}
