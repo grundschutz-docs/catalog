@@ -1,6 +1,6 @@
 # 0006: Nutzer erklären ihren Bedarf, jeder freigegebene Stand hat eine Kennung
 
-Status: vorgeschlagen, 2026-12-20
+Status: angenommen, 2026-12-27 (vorgeschlagen und umgesetzt 2026-12-20)
 
 ## Kontext
 
