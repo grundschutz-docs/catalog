@@ -156,7 +156,8 @@ jobs:
           [ "$(git rev-parse "$c^")" = "$main" ] || { echo "::error::the release commit is not based on main (main moved on; the next run prepares it again)"; exit 1; }
           # --no-renames: a file moved into the folder must show its old path too.
           bad=$(git diff --no-renames --name-only -z "$main" "$c" | tr '\0' '\n' | grep -v -e '^conformance/states/freigabe/' \
-            -e '^conformance/states/accepted-form.json$' -e '^conformance/states/factbook-vectors$' || true)
+            -e '^conformance/states/accepted-form.json$' -e '^conformance/states/accepted-mapping-form.json$' \
+            -e '^conformance/states/factbook-vectors$' || true)
           [ -z "$bad" ] || { echo "::error::the release commit touches other paths"; exit 1; }
           git log -1 --format=%s "$c" | grep -Eq '^chore\(freigabe\): release the BSI state of [0-9]{4}-[0-9]{2}-[0-9]{2}$' ||
             { echo "::error::unexpected commit subject"; exit 1; }

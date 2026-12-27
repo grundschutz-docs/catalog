@@ -98,6 +98,20 @@ Der Prüfstand (Punkt 6) hat 64 Angriffe, 37 davon ändern die Form. Der Formwä
   die Vollständigkeit der Listen nicht zugeordneter Anforderungen. Die prüft niemand; Punkt 4 muss Änderungen an diesen
   Listen deshalb im Pull Request nennen.
 
+## Nachtrag, 2026-12-27, zweiter Teil: Punkt 4 ist umgesetzt
+
+- Der Freigabe-Pull-Request hat einen Abschnitt zur Mapping-Datei, erzeugt von `freigabe bericht`. Er steht auch da, wenn
+  sich nur der Katalog geändert hat, weil dadurch Kennungen veralten können.
+- Er zeigt mehr, als Punkt 4 verlangt: geänderte Quellen, Zuordnungen, die nur eine neue UUID haben, und Anforderungen,
+  die weder zugeordnet noch als nicht zugeordnet geführt sind, vorher aber eins von beidem waren. Das Letzte schließt
+  die Lücke der beiden Angriffe auf diese Listen für den Menschen, nicht für den Formwächter.
+- Die Listen nicht zugeordneter Anforderungen nennen keine UUID. Zwei Einträge gelten deshalb als gleich, wenn UUID oder
+  Kennung passt, sonst sähe eine neue Schreibweise wie hunderte Änderungen aus (gemessen am 18. Dezember: 95 angeblich
+  verschwundene, tatsächlich keine). Der Preis: Hat eine andere Anforderung die veraltete Kennung übernommen, kann eine
+  Änderung unbemerkt bleiben.
+- Ein Halt des Prüfstands (`halt-pruefstand`) bleibt auch bei angenommener Form möglich: Ändert das BSI, worauf ein
+  Angriff zielt, wird erst die Angriffsliste angepasst.
+
 ## Folgen
 
 - Der angenommene Ausgangsstand ist der vom 18. Dezember, mit der Mischung der Schreibweisen. Stellt das BSI den Rest um,
