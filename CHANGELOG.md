@@ -27,10 +27,12 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
   ([docs/releasing-by-hand.md](docs/releasing-by-hand.md)).
 - The gate reports a release pull request that has a conflict, and points from older release pull requests to a newer one.
 - The form guard also checks the BSI's mapping file: its form, and that every target is in the catalog of the same state
-  ([ADR 0007](docs/adr/0007-formpruefung-mapping-datei.md)). For now the gate still stops at every change of that file.
+  ([ADR 0007](docs/adr/0007-formpruefung-mapping-datei.md)). The gate no longer stops at every change of that file, only at a new
+  form, a contradiction or a missing target. The release pull request shows what changed: new and removed mappings, other
+  targets, sources and relationships, and requirements that are neither mapped nor listed as unmapped any more.
 - The form guard stops when the mapping file contradicts itself, and 64 attacks on that file run in CI and before every
   release ([conformance/mutations](conformance/mutations/README.md)).
-- When the mapping file changed, the gate also asks the form guard, so that the issue names both reasons.
+- When the form guard stops at the mapping file and at the catalog, the issue names both reasons.
 
 ## [0.1.0] - 2026-12-19
 

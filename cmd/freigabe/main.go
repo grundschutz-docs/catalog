@@ -176,7 +176,12 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 			fmt.Fprintf(stderr, "freigabe: %s: %v\n", *neu, err)
 			return 2
 		}
-		r := freigabe.BuildReport(oldBook, newBook, oldTexts, newTexts, oldF, newF, *halt)
+		mapping, err := mappingSection(*alt, *neu)
+		if err != nil {
+			fmt.Fprintf(stderr, "freigabe: %v\n", err)
+			return 2
+		}
+		r := freigabe.BuildReport(oldBook, newBook, oldTexts, newTexts, oldF, newF, mapping, *halt)
 		if err := os.WriteFile(*bodyOut, []byte(r.Body), 0o644); err != nil {
 			fmt.Fprintf(stderr, "freigabe: %v\n", err)
 			return 2
@@ -415,6 +420,21 @@ func loadState(dir string) ([]freigabe.Entry, map[string]map[string]string, *fre
 		return nil, nil, nil, err
 	}
 	return entries, texts, f, nil
+}
+
+// mappingSection compares the mapping files of two released-state folders.
+func mappingSection(alt, neu string) (string, error) {
+	var data [4][]byte
+	for i, p := range []string{freigabe.MappingPath, freigabe.CatalogPath} {
+		for j, dir := range []string{alt, neu} {
+			b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
+			if err != nil {
+				return "", err
+			}
+			data[2*i+j] = b
+		}
+	}
+	return freigabe.MappingSection(data[0], data[1], data[2], data[3])
 }
 
 // export writes the folder as it is at commit c into dir, file by file from

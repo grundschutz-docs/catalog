@@ -87,7 +87,8 @@ vom 2026-12-20, zweiter Teil, stündlich), in zwei getrennten Jobs:
     verweist auf ihn und bleibt offen, bis ein Mensch ihn schließt;
   - Formwächter hält an, Leser weichen ab oder **die Mapping-Datei hat sich geändert**: kein Pull Request, sondern ein
     Issue mit den Gründen. Eine neue Form nimmt ein Mensch von Hand an (ADR 0004). Die Mapping-Datei hat noch keine
-    Formprüfung; bis sie eine hat, wird jede Änderung von Hand geprüft;
+    Formprüfung; bis sie eine hat, wird jede Änderung von Hand geprüft (geändert durch ADR 0007: sie hat eine, und nur
+    eine neue Form, ein Widerspruch oder ein Verweis ins Leere hält noch an);
   - liegt ein neuer vollständiger Stand seit **7 Tagen** ohne Freigabe vor: ein Issue, damit niemand still veraltet.
   - Issues werden nicht doppelt geöffnet: ein offenes Issue je Grund bekommt einen Kommentar, wenn sich der Grund
     ändert, und wird beim nächsten freigegebenen Stand geschlossen (wie beim täglichen Abgleich der Website).

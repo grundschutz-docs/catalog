@@ -59,17 +59,17 @@ func TestBuildReportCounts(t *testing.T) {
 	texts := func(s string) map[string]map[string]string {
 		return map[string]map[string]string{"u1": {"anforderung": s}}
 	}
-	r := BuildReport(oldBook, newBook, texts("Alte Fassung @x."), texts("Neue Fassung @x."), oldF, newF, "")
+	r := BuildReport(oldBook, newBook, texts("Alte Fassung @x."), texts("Neue Fassung @x."), oldF, newF, "### Mapping file\n\nMAPPING\n\n", "")
 	if !strings.Contains(r.Body, "The form guard accepted the form") {
 		t.Errorf("body of a quiet state: %s", r.Body)
 	}
-	byHand := BuildReport(oldBook, newBook, nil, nil, oldF, newF, "halt-form").Body
+	byHand := BuildReport(oldBook, newBook, nil, nil, oldF, newF, "", "halt-form").Body
 	if strings.Contains(byHand, "The form guard accepted") || strings.Contains(byHand, "kept its expected outcomes") ||
 		!strings.Contains(byHand, "`halt-form`") || !strings.Contains(byHand, "TODO") {
 		t.Errorf("body of a state accepted by hand: %s", byHand)
 	}
 	for _, want := range []string{"| New | 1 |", "| Removed | 1 |", "| Renumbered (same UUID) | 1 |", "| Obligation level changed | 1 |",
-		"| With changed texts | 1 |", "| Changed files | 1 |", "`GC.1.2 → GC.1.4`", "`GC.1.4: SOLLTE → MUSS`"} {
+		"| With changed texts | 1 |", "| Changed files | 1 |", "`GC.1.2 → GC.1.4`", "`GC.1.4: SOLLTE → MUSS`", "MAPPING"} {
 		if !strings.Contains(r.Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, r.Body)
 		}

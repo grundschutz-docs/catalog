@@ -34,8 +34,8 @@ func TestFindCandidate(t *testing.T) {
 
 	r.write(MappingPath, `{"mapping":2}`)
 	r.commit(30*3600, "mapping")
-	if k, _ := FindCandidate(r.git, cur, "main", at(60)); k.Urteil != HaltMapping {
-		t.Fatalf("a changed mapping file must stop: %+v", k)
+	if k, _ := FindCandidate(r.git, cur, "main", at(60)); k.Urteil != Freigeben {
+		t.Fatalf("a changed mapping file is a candidate; the form guard decides (ADR 0007, point 4): %+v", k)
 	}
 
 	// The BSI rewrites its history: the released commit is no longer on main.

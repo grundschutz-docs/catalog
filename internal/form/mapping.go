@@ -57,7 +57,7 @@ func DeriveMapping(doc, catalog any, knownEnums []string) (*Form, error) {
 	if !ok {
 		return nil, errors.New(`mapping file: no object "mapping-collection"`)
 	}
-	labels, err := requirementLabels(catalog)
+	labels, err := RequirementLabels(catalog)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (r *references) group(g map[string]any) {
 			r.problems[fmt.Sprintf("%s %s names no resource of the back matter", side, href)]++
 		}
 	}
-	for _, id := range unmapped(g, "target") {
+	for _, id := range Unmapped(g, "target") {
 		if uuid, ok := strings.CutPrefix(id, "_"); ok {
 			if r.labels[uuid] == "" {
 				r.problems[fmt.Sprintf("unmapped requirement %s is not in the catalog", id)]++
@@ -159,7 +159,7 @@ func (r *references) mapping(m map[string]any) {
 	}
 	for _, t := range objects(m["targets"]) {
 		id, _ := t["id-ref"].(string)
-		uuid := targetUUID(t)
+		uuid := TargetUUID(t)
 		label, known := r.labels[uuid]
 		old, listed := unresolvedTargets[id]
 		switch {
@@ -212,7 +212,7 @@ func (r *references) contradictions(g map[string]any, maps []map[string]any) {
 			id, _ := t["id-ref"].(string)
 			mapped["target"][id] = true
 			spell(id)
-			uuid := targetUUID(t)
+			uuid := TargetUUID(t)
 			if first, ok := uuidOf[id]; ok && first != uuid {
 				problem("target %s has two UUIDs, %q and %q", id, first, uuid)
 			} else {
@@ -232,7 +232,7 @@ func (r *references) contradictions(g map[string]any, maps []map[string]any) {
 		}
 	}
 	for _, side := range []string{"source", "target"} {
-		for _, id := range unmapped(g, side) {
+		for _, id := range Unmapped(g, side) {
 			if side == "target" {
 				spell(id)
 			}
@@ -258,8 +258,8 @@ func (r *references) spaces(id string) {
 	}
 }
 
-// unmapped returns the identifiers in one list of unmapped requirements.
-func unmapped(g map[string]any, side string) []string {
+// Unmapped returns the identifiers in one list of unmapped requirements.
+func Unmapped(g map[string]any, side string) []string {
 	var out []string
 	gap, _ := g[side+"-gap-summary"].(map[string]any)
 	for _, c := range objects(gap["unmapped-controls"]) {
@@ -302,9 +302,9 @@ func examples(list []string) string {
 	return strings.Join(list, ", ")
 }
 
-// targetUUID is the UUID of a target. The property was called oscal_uuid in the
+// TargetUUID is the UUID of a target. The property was called oscal_uuid in the
 // versions before December 2026; a third name changes the shape and stops.
-func targetUUID(t map[string]any) string {
+func TargetUUID(t map[string]any) string {
 	for _, name := range []string{"alt-identifier", "oscal_uuid"} {
 		if v := propValue(t, name); v != "" {
 			return v
@@ -323,9 +323,9 @@ func propValue(obj map[string]any, name string) string {
 	return ""
 }
 
-// requirementLabels maps the UUID of every requirement of a catalog to its
+// RequirementLabels maps the UUID of every requirement of a catalog to its
 // identifier: the id before 2026-12-18, the prop label since then.
-func requirementLabels(catalog any) (map[string]string, error) {
+func RequirementLabels(catalog any) (map[string]string, error) {
 	root, _ := catalog.(map[string]any)
 	cat, ok := root["catalog"].(map[string]any)
 	if !ok {

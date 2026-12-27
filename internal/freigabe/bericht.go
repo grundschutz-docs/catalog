@@ -42,10 +42,12 @@ var urlRE = regexp.MustCompile(`(?i)https?://`)
 // state. oldTexts and newTexts map a requirement's UUID to its texts by name
 // (titel, anforderung, erlaeuterung, ...), read from the two catalogs.
 //
+// mapping is the section about the mapping file (MappingSection).
+//
 // halt names the halts a person accepted by hand (docs/releasing-by-hand.md);
 // it is empty for a state the gate let through. The body never claims a quiet
 // form guard for a state it stopped at.
-func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[string]string, oldF, newF *Freigabe, halt string) Report {
+func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[string]string, oldF, newF *Freigabe, mapping, halt string) Report {
 	req := func(book []Entry) map[string]Entry {
 		m := map[string]Entry{}
 		for _, e := range book {
@@ -127,7 +129,7 @@ func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[str
 	var b strings.Builder
 	fmt.Fprintf(&b, "Releases the BSI state `%s` of %s (ADR 0005). The released state before it is `%s`.\n\n", newF.BSICommit, newF.BSIDatum, oldF.BSICommit)
 	if halt == "" {
-		b.WriteString("The form guard accepted the form, both readers wrote the same fact book, and the mutations harness kept its expected outcomes; the checks of this pull request compare every file with the BSI repository again.\n\n")
+		b.WriteString("The form guard accepted the form of the catalog and of the mapping file, both readers wrote the same fact book, and the mutations harness kept its expected outcomes; the checks of this pull request compare every file with the BSI repository again.\n\n")
 	} else {
 		fmt.Fprintf(&b, "**The gate stopped at this state (`%s`), and a person accepted it by hand** (docs/releasing-by-hand.md). Both readers wrote the same fact book; the checks of this pull request compare every file with the BSI repository again.\n\n**What the BSI changed, and why it is accepted:** TODO\n\n", halt)
 	}
@@ -135,20 +137,7 @@ func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[str
 	fmt.Fprintf(&b, "| Requirements before / after | %d / %d |\n", len(o), len(n))
 	fmt.Fprintf(&b, "| New | %d |\n| Removed | %d |\n| Renumbered (same UUID) | %d |\n| Obligation level changed | %d |\n| With changed texts | %d |\n| Changed files | %d |\n\n",
 		len(added), len(removed), len(renumbered), len(modal), len(texts), len(files))
-	list := func(title string, items []string) {
-		if len(items) == 0 {
-			return
-		}
-		shown := items
-		if len(shown) > maxListed {
-			shown = shown[:maxListed]
-		}
-		fmt.Fprintf(&b, "**%s:** %s", title, strings.Join(codeAll(shown), ", "))
-		if len(items) > len(shown) {
-			fmt.Fprintf(&b, " and %d more", len(items)-len(shown))
-		}
-		b.WriteString("\n\n")
-	}
+	list := func(title string, items []string) { writeList(&b, title, items, maxListed) }
 	list("New", added)
 	list("Removed", removed)
 	list("Renumbered", renumbered)
@@ -159,6 +148,7 @@ func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[str
 	}
 	list("Changed texts", tk)
 	list("Changed files", files)
+	b.WriteString(mapping)
 	b.WriteString("The changed texts are in a comment below, as word diffs, with what deserves a second look marked. Read them before merging: the checks show that the bytes are the BSI's, not that the content is right.\n")
 
 	var c strings.Builder
@@ -186,6 +176,22 @@ func BuildReport(oldBook, newBook []Entry, oldTexts, newTexts map[string]map[str
 		c.WriteString("No requirement text changed.\n")
 	}
 	return Report{Body: b.String(), Comment: c.String()}
+}
+
+// writeList writes one list of the body with at most limit items.
+func writeList(b *strings.Builder, title string, items []string, limit int) {
+	if len(items) == 0 {
+		return
+	}
+	shown := items
+	if len(shown) > limit {
+		shown = shown[:limit]
+	}
+	fmt.Fprintf(b, "**%s:** %s", title, strings.Join(codeAll(shown), ", "))
+	if len(items) > len(shown) {
+		fmt.Fprintf(b, " and %d more", len(items)-len(shown))
+	}
+	b.WriteString("\n\n")
 }
 
 func union(a, b map[string]any) map[string]bool {

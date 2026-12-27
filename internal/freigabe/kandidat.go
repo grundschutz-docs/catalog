@@ -9,14 +9,13 @@ import (
 
 // Urteil is what the gate decides about the BSI's newest state (ADR 0005,
 // point 6). "freigabe" goes on to the form guard, the readers and the
-// mutations harness, "halt-mapping" only to the form guard, so that the issue
-// names every reason; every "halt-" opens an issue for a person.
+// mutations harness (scripts/freigabe-vorschlag.sh), which have halts of their
+// own; every "halt-" opens an issue for a person.
 type Urteil string
 
 const (
 	Nichts       Urteil = "nichts"        // no input changed since the released state
 	Warten       Urteil = "warten"        // the newest change is younger than the settle time
-	HaltMapping  Urteil = "halt-mapping"  // the mapping file changed; for now every change is checked by a person (ADR 0007)
 	HaltHistorie Urteil = "halt-historie" // the released commit is no longer on the BSI's main
 	Freigeben    Urteil = "freigabe"      // a candidate for release
 )
@@ -106,15 +105,6 @@ func FindCandidate(git Git, current *Freigabe, ref string, now time.Time) (Kandi
 		k.Urteil = Warten
 		k.Grund = fmt.Sprintf("the newest input change %s is %d minutes old; the settle time is %d hours", short(cand), k.Minuten, stunden)
 		return k, nil
-	}
-	if released[MappingPath] != "" {
-		for _, e := range entries {
-			if e.pfad == MappingPath && e.blob != released[MappingPath] {
-				k.Urteil = HaltMapping
-				k.Grund = fmt.Sprintf("the mapping file changed (blob %s, released %s); for now a person checks every change of it (ADR 0007)", short(e.blob), short(released[MappingPath]))
-				return k, nil
-			}
-		}
 	}
 	k.Urteil = Freigeben
 	k.Grund = fmt.Sprintf("the input change %s of %s has passed its settle time", short(cand), k.Datum)
