@@ -24,6 +24,8 @@ PYTHONPATH=python python3.15 -m unittest discover -s python/tests
 python3.15 -m unittest discover -s reader/tests
 # scripts of the gate
 python3.15 -m unittest discover -s scripts/tests
+# the script of the gate as a whole, on BSI states made up for the test (needs a full BSI clone, about 90 seconds)
+python3.15 conformance/gate/test_gate.py <path to the BSI clone>
 # differential test: <state dir> holds catalog.json and ns/ (the namespace files)
 python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook python/factbook-py
 # attacks on the form guard (conformance/mutations/README.md), same state dir; after a new

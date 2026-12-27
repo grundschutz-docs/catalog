@@ -11,6 +11,9 @@ name: Go
 # state, and conformance/mutations attacks the form guard with changes of form
 # to the same state. Tests against real data run on every pull request; they
 # are never skipped.
+#
+# The job "gate" runs scripts/freigabe-vorschlag.sh, the script of the scheduled
+# gate, on BSI states made up for the test (conformance/gate/test_gate.py).
 on:
   pull_request:
   push:
@@ -137,3 +140,33 @@ jobs:
             conformance/states/accepted-mapping-form.json "$RUNNER_TEMP/formguard" \
             conformance/mutations/known-mapping-failures.tsv conformance/mutations/expected-mapping-outcomes.tsv \
             conformance/mutations/attacks_mapping.py
+
+  # A job of its own, beside "test": one of its cases repeats the slow checks.
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The replay reads the released states from the history of this repository.
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: BSI-Bund/Stand-der-Technik-Bibliothek
+          ref: main
+          path: bsi
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+
+      - name: Run the gate's script on made-up BSI states
+        run: python3.15 -B conformance/gate/test_gate.py bsi -v
