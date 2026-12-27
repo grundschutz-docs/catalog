@@ -276,3 +276,16 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
   endete der Lauf vorher. Am 18. Dezember 2026 hatten sich beide geändert, das Issue hätte aber nur die Mapping-Datei
   genannt (gefunden bei der Probe der Freigabe von Hand). Angehalten wird wie zuvor bei jeder Änderung der Mapping-Datei.
 - Gibt es den Freigabe-Zweig zu diesem Stand schon, lautet das Urteil auch nach einem `halt-mapping` „offen“.
+
+## Nachtrag, 2026-12-27, vierter Teil (Takt und wartende Pull Requests)
+
+- **Der Lauf ist stündlich geplant, aber nicht stündlich.** 27 geplante Läufe vom 20. bis 27. Dezember 2026 lagen 3,8
+  bis 9,6 Stunden auseinander, im Median 6,6: GitHub lässt geplante Läufe aus. Die „ein bis zwei Stunden“ im Nachtrag vom
+  2026-12-20, zweiter Teil, stimmen deshalb nicht; bis zum Freigabe-Pull-Request können etwa zehn Stunden vergehen. Eilt
+  es, startet ein Mensch den Lauf von Hand. Ein Auslöser außerhalb von GitHub wäre pünktlicher, bräuchte aber ein
+  weiteres Token an einer weiteren Stelle; dafür ist es heute nicht dringend genug.
+- **Der ältere Freigabe-Pull-Request verweist auf den neueren** (Punkt 6), jetzt auch in der Umsetzung.
+- **Ein Freigabe-Pull-Request mit Konflikt ergibt ein Issue.** Wird der ältere zuerst gemergt, passt der neuere nicht mehr
+  auf `main`. Die Schleuse baut ihn nicht selbst neu, weil Freigabe-Zweige nie überschrieben werden: Ein Mensch schließt
+  ihn und löscht den Zweig, der nächste Lauf bereitet den Stand neu vor.
+- Das alles steht in `scripts/freigabe-prs.sh` mit eigenen Tests statt doppelt im Workflow.

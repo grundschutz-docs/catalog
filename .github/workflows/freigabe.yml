@@ -1,10 +1,11 @@
 name: Freigabe
 
-# The gate for BSI states (ADR 0005, point 6). Every hour it looks at the BSI's newest state and either
+# The gate for BSI states (ADR 0005, point 6). Several times a day it looks at the BSI's newest state and either
 # does nothing, waits for the settle time (one hour), opens an issue (halt) or opens a pull request that
-# releases the state. A person merges it; nothing here merges. Hourly, because a new BSI state should
-# reach the website and rag within hours, not days (ADR 0005, Nachtrag 2026-12-20, second part); a run
-# that finds nothing holds no token and ends within a minute.
+# releases the state. A person merges it; nothing here merges. The schedule asks for a run every hour,
+# but GitHub starts far fewer: 27 runs from 20 to 27 December 2026 came 3.8 to 9.6 hours apart, 6.6 in
+# the median. When it matters, start it by hand (Actions, Freigabe, Run workflow). A run that finds
+# nothing holds no token of the app and ends within a minute.
 #
 # Two jobs. "pruefen" reads the BSI's data and holds no token that can write; it runs
 # scripts/freigabe-vorschlag.sh, which anyone can run locally, and hands over its verdict as an
@@ -162,35 +163,21 @@ jobs:
           echo "sha=$c" >> "$GITHUB_OUTPUT"
           echo "branch=freigabe/$(printf '%s' "$BSI" | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
+      # For the scripts below; from main, like this workflow. "freigabe" has its own checkout above.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.urteil.outputs.urteil != 'freigabe'
+        with:
+          persist-credentials: false
+
       # "offen": the state was offered before, its pull request may wait days. Nothing here needs the app.
-      - name: Look after release pull requests that wait
-        if: steps.urteil.outputs.urteil == 'offen'
+      - name: Look after the release pull requests
+        if: steps.urteil.outputs.urteil == 'offen' || steps.urteil.outputs.urteil == 'nichts'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           URTEIL: ${{ steps.urteil.outputs.urteil }}
           BSI: ${{ steps.urteil.outputs.commit }}
-        run: |
-          issue() { # issue <title> <body>: open once, while one with this title is open nothing more
-            open=$(gh issue list --state open --search "\"$1\" in:title" --json number --jq '.[0].number // empty')
-            [ -n "$open" ] || gh issue create --title "$1" --body "$2"
-          }
-          # The oldest open release pull request decides whether one has waited too long, not the newest.
-          oldest=$(gh pr list --state open --limit 1000 --json headRefName,createdAt \
-            --jq '[.[] | select(.headRefName | startswith("freigabe/"))] | sort_by(.createdAt) | .[0].createdAt // empty')
-          if [ -n "$oldest" ] && [ $(( $(date +%s) - $(date -d "$oldest" +%s) )) -gt $((7 * 86400)) ]; then
-            issue "Freigabe wartet" "A release pull request has waited more than 7 days. Until one is merged, the website and rag stay on the state released before."
-          fi
-          # The branch of this BSI commit exists. Without an open pull request it was closed or never
-          # opened: a person decides, the gate does not retry. With one, that issue is over.
-          branch="freigabe/$(printf '%s' "$BSI" | cut -c1-12)"
-          title="Freigabe: Zweig ohne offenen Pull Request"
-          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
-            issue "$title" "The branch $branch exists, but no open pull request releases it. Open one by hand or delete the branch; the gate does not retry on its own."
-          else
-            open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-            [ -z "$open" ] || gh issue close "$open" --comment "The branch $branch has an open pull request again."
-          fi
+        run: sh scripts/freigabe-prs.sh "$URTEIL" "freigabe/$(printf '%s' "$BSI" | cut -c1-12)"
 
       - name: Token of the app grundschutz-docs-freigabe
         if: steps.urteil.outputs.urteil == 'freigabe'
@@ -210,22 +197,9 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           BRANCH: ${{ steps.commit.outputs.branch }}
         run: |
-          issue() { # issue <title> <body>: open once, while one with this title is open nothing more
-            open=$(GH_TOKEN="$ISSUES_TOKEN" gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$1\" in:title" --json number --jq '.[0].number // empty')
-            [ -n "$open" ] || GH_TOKEN="$ISSUES_TOKEN" gh issue create --repo "$GITHUB_REPOSITORY" --title "$1" --body "$2"
-          }
-          # The oldest open release pull request decides whether one has waited too long, not the newest.
-          oldest=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 1000 --json headRefName,createdAt \
-            --jq '[.[] | select(.headRefName | startswith("freigabe/"))] | sort_by(.createdAt) | .[0].createdAt // empty')
-          if [ -n "$oldest" ] && [ $(( $(date +%s) - $(date -d "$oldest" +%s) )) -gt $((7 * 86400)) ]; then
-            issue "Freigabe wartet" "A release pull request has waited more than 7 days. Until one is merged, the website and rag stay on the state released before."
-          fi
-          # A branch per BSI commit, never overwritten. A branch without an open pull request means the
-          # pull request was closed or could not be opened: a person decides, the gate does not retry.
+          # A branch per BSI commit, never overwritten. If it appeared since "pruefen" looked, nothing is opened.
           if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
-            if [ -z "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')" ]; then
-              issue "Freigabe: Zweig ohne offenen Pull Request" "The branch $BRANCH exists, but no open pull request releases it. Open one by hand or delete the branch; the gate does not retry on its own."
-            fi
+            GH_REPO="$GITHUB_REPOSITORY" GH_TOKEN="$ISSUES_TOKEN" sh scripts/freigabe-prs.sh offen "$BRANCH"
             echo "The branch $BRANCH exists; nothing to open."
             exit 0
           fi
@@ -235,12 +209,7 @@ jobs:
           # The comment with the BSI's texts goes through the workflow's own token (issues: write).
           GH_TOKEN="$ISSUES_TOKEN" gh pr comment "$url" --repo "$GITHUB_REPOSITORY" --body-file "$OUT/kommentar.md"
           echo "Opened $url"
-
-      # For scripts/halt_key.py; from main, like this workflow.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: startsWith(steps.urteil.outputs.urteil, 'halt-')
-        with:
-          persist-credentials: false
+          GH_REPO="$GITHUB_REPOSITORY" GH_TOKEN="$ISSUES_TOKEN" sh scripts/freigabe-prs.sh neu "$BRANCH" "$url"
 
       - name: Report a halt as an issue, close it once released
         env:

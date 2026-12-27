@@ -9,7 +9,7 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
 ## [Unreleased]
 
 - Released BSI states: `conformance/states/freigabe/` holds the BSI's files of the newest released state unchanged,
-  with `freigabe.json` ([ADR 0005](docs/adr/0005-schleuse-fuer-bsi-staende.md)). An hourly gate proposes a new state
+  with `freigabe.json` ([ADR 0005](docs/adr/0005-schleuse-fuer-bsi-staende.md)). A scheduled gate proposes a new state
   as a pull request after a settle time; it is released when a person merges it. The CI and the release workflow read
   the released state; `conformance/bsi-head` is gone.
 - The settle time is one hour for BSI states from 21 December 2026 (twelve hours before), and the gate follows only the
@@ -25,6 +25,7 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
   code point or OSCAL version.
 - A state the gate stopped at can be released by hand with the same script and checks
   ([docs/releasing-by-hand.md](docs/releasing-by-hand.md)).
+- The gate reports a release pull request that has a conflict, and points from older release pull requests to a newer one.
 - When the mapping file changed, the gate also asks the form guard, so that the issue names both reasons.
 
 ## [0.1.0] - 2026-12-19
