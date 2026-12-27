@@ -21,6 +21,8 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
 - The form guard compares a state with the last accepted state instead of the union of all of them, and records the
   characters of every text and CSV column ([ADR 0004](docs/adr/0004-formwaechter-letzter-stand.md)). It now also stops
   at the BSI commit `f0edb1b` of 13 August 2026. The fact books do not change.
+- The gate reports a new reason for a halt even when it differs from the last one only in digits, for example another
+  code point or OSCAL version.
 
 ## [0.1.0] - 2026-12-19
 
