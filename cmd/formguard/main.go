@@ -5,6 +5,10 @@
 //	formguard check  -catalog FILE [-namespaces DIR]  -accepted FILE
 //	formguard accept -catalog FILE [-namespaces DIR]  -accepted FILE
 //
+// With -mapping FILE instead of -namespaces, the same commands look at the
+// BSI's mapping file (ADR 0007), which has an accepted shape of its own. The
+// catalog of the same state is then only used to resolve its references.
+//
 // check exits with 0 when nothing new was found, 1 when the state has to stop
 // until a person has accepted its shape, and 2 on any error.
 package main
@@ -28,6 +32,7 @@ import (
 const (
 	maxCatalog = 64 << 20 // bytes; the catalog of 2026-12-18 has about 6 MB
 	maxCSV     = 16 << 20
+	maxMapping = 16 << 20 // as in docs/spec/freigabe-v1.md; the file of 2026-12-18 has about 1.4 MB
 )
 
 func main() {
@@ -48,6 +53,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	catalog := fs.String("catalog", "", "resolved catalog JSON of the BSI state")
 	namespaces := fs.String("namespaces", "", "directory with the namespace CSV files of the same state")
+	mapping := fs.String("mapping", "", "mapping file of the same state: look at its shape instead of the catalog's")
 	acceptedPath := fs.String("accepted", "", "accepted shape (JSON)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
@@ -60,8 +66,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "formguard: -catalog is required")
 		return 2
 	}
+	if *mapping != "" && *namespaces != "" {
+		fmt.Fprintln(stderr, "formguard: -mapping and -namespaces have different accepted shapes; use one of them")
+		return 2
+	}
 	// Without the namespace files the CSV statements would only show up as gone.
-	if cmd != "derive" && *namespaces == "" {
+	if cmd != "derive" && *namespaces == "" && *mapping == "" {
 		fmt.Fprintf(stderr, "formguard: %s needs -namespaces\n", cmd)
 		return 2
 	}
@@ -87,7 +97,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if accepted != nil {
 		knownEnums = accepted.Enums
 	}
-	current, err := deriveFiles(*catalog, *namespaces, knownEnums)
+	var current *form.Form
+	var err error
+	if *mapping != "" {
+		current, err = deriveMapping(*mapping, *catalog, knownEnums)
+	} else {
+		current, err = deriveFiles(*catalog, *namespaces, knownEnums)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "formguard: %v\n", err)
 		return 2
@@ -121,15 +137,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2 // not reached: the command was checked above
 }
 
-func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, error) {
-	f, err := os.Open(catalogPath)
+func readJSON(path string, limit int64) (any, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	doc, err := strictjson.Decode(f, maxCatalog)
+	doc, err := strictjson.Decode(f, limit)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(catalogPath), err)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return doc, nil
+}
+
+func deriveMapping(mappingPath, catalogPath string, knownEnums []string) (*form.Form, error) {
+	doc, err := readJSON(mappingPath, maxMapping)
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := readJSON(catalogPath, maxCatalog)
+	if err != nil {
+		return nil, err
+	}
+	return form.DeriveMapping(doc, catalog, knownEnums)
+}
+
+func deriveFiles(catalogPath, nsDir string, knownEnums []string) (*form.Form, error) {
+	doc, err := readJSON(catalogPath, maxCatalog)
+	if err != nil {
+		return nil, err
 	}
 	var ns form.Namespace
 	if nsDir != "" {
@@ -211,6 +247,12 @@ func report(w io.Writer, r form.Report) {
 		fmt.Fprintf(w, "info: %d change(s) in metadata or back matter (do not stop):\n", len(r.Info))
 		for _, s := range r.Info {
 			fmt.Fprintf(w, "  + %s\n", safe(s))
+		}
+	}
+	if len(r.Note) > 0 {
+		fmt.Fprintln(w, "note (do not stop):")
+		for _, s := range r.Note {
+			fmt.Fprintf(w, "  * %s\n", safe(s))
 		}
 	}
 	if len(r.Gone) > 0 {

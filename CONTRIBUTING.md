@@ -45,8 +45,9 @@ sh scripts/replay-states.sh --freigabe ./formguard ./factbook python/factbook-py
 # working tree; it commits only locally and resets afterwards, the result is in <out dir>
 ./freigabe kandidat -bsi <path to the BSI clone> -ref origin/main
 sh scripts/freigabe-vorschlag.sh <path to the BSI clone> origin/main <out dir> ./freigabe ./formguard ./factbook python/factbook-py
-# rehearsal: in a throwaway clone, reset the folder, accepted-form.json, factbook-vectors and expected-stops
-# to an earlier released state, and pass an older BSI commit as <ref>; the result must equal main
+# rehearsal: in a throwaway clone, reset the folder, accepted-form.json, accepted-mapping-form.json,
+# factbook-vectors, expected-stops and expected-mapping-stops to an earlier released state, and pass an older
+# BSI commit as <ref>; the result must equal main
 
 # a release (ADR 0003): FACTBOOK_OUT keeps the fact books of the replay, manifest builds and verifies
 go build -o manifest ./cmd/manifest

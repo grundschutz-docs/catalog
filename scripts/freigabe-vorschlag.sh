@@ -117,21 +117,44 @@ state="$work/state"
 
 code=0
 "$guard" check -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json > "$work/guard.txt" 2>&1 || code=$?
-if [ -n "$mapping" ] && [ -z "$accept" ]; then
-  case $code in
-    0) halt halt-mapping "$mapping; the form guard is quiet" ;;
-    1) halt halt-mapping "$mapping; the form guard stopped as well: the BSI changed the form of its data (ADR 0004)" "$work/guard.txt" ;;
-  esac
+# The mapping file has an accepted form of its own, and its references must resolve in the new
+# catalog (ADR 0007). Until the gate follows point 4 there, a change of the file still stops.
+mapfile="$folder/control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json"
+mapform=conformance/states/accepted-mapping-form.json
+mapcode=0
+[ "$code" -gt 1 ] || "$guard" check -mapping "$mapfile" -catalog "$state/catalog.json" -accepted "$mapform" > "$work/mapguard.txt" 2>&1 || mapcode=$?
+[ "$mapcode" -le 1 ] || halt halt-fehler "the form guard failed on the mapping file (exit $mapcode)" "$work/mapguard.txt"
+if [ "$mapcode" -eq 1 ]; then
+  { echo "Mapping file:"; cat "$work/mapguard.txt"; } > "$work/reasons.txt"
+fi
+if [ "$code" -eq 1 ]; then
+  { echo "Catalog and namespace files:"; cat "$work/guard.txt"; } >> "$work/reasons.txt"
+fi
+if [ -z "$accept" ] && [ "$code" -le 1 ] && { [ -n "$mapping" ] || [ "$mapcode" -eq 1 ]; }; then
+  why="${mapping:-the mapping file did not change, but it no longer fits the catalog}"
+  if [ "$mapcode" -eq 1 ]; then why="$why; the form guard stopped at the mapping file"; else why="$why; its form is the accepted one"; fi
+  if [ "$code" -eq 1 ]; then
+    why="$why; the form guard stopped at the catalog as well: the BSI changed the form of its data (ADR 0004)"
+  else
+    why="$why; the form guard is quiet about the catalog"
+  fi
+  halt halt-mapping "$why" "$work/reasons.txt"
+fi
+if [ "$mapcode" -eq 1 ]; then # accepted by hand
+  hand="halt-mapping"
+  { echo "Mapping file:"; cat "$work/mapguard.txt"; } >> "$out/gruende.txt"
+  echo "$cand" >> conformance/states/expected-mapping-stops
 fi
 case $code in
   0) ;;
   1) [ -n "$accept" ] || halt halt-form "the form guard stopped: the BSI changed the form of its data; a person accepts it by hand (ADR 0004)" "$work/guard.txt"
      hand="${hand:+$hand }halt-form"
-     cat "$work/guard.txt" >> "$out/gruende.txt"
+     { echo "Catalog and namespace files:"; cat "$work/guard.txt"; } >> "$out/gruende.txt"
      echo "$cand" >> conformance/states/expected-stops ;;
   *) halt halt-form "the form guard failed (exit $code)" "$work/guard.txt" ;;
 esac
 "$guard" accept -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json || halt halt-fehler "formguard accept failed"
+"$guard" accept -mapping "$mapfile" -catalog "$state/catalog.json" -accepted "$mapform" || halt halt-fehler "formguard accept failed on the mapping file"
 
 # Both readers, byte-identical, and the test vector of the new state.
 "$reader" -catalog "$state/catalog.json" -namespaces "$state/ns" -out "$work/book1.jsonl" 2> "$work/reader1.txt" || halt halt-leser "the Go reader rejected the state" "$work/reader1.txt"
@@ -142,7 +165,8 @@ sum=$(sha256sum "$work/book1.jsonl" 2>/dev/null || shasum -a 256 "$work/book1.js
 echo "$cand $fb1 ${sum%% *}" >> conformance/states/factbook-vectors
 
 day=$(git -C "$bsi" log -1 --format=%cs "$cand")
-git add "$folder" conformance/states/accepted-form.json conformance/states/factbook-vectors conformance/states/expected-stops || halt halt-fehler "git add failed"
+git add "$folder" conformance/states/accepted-form.json conformance/states/factbook-vectors conformance/states/expected-stops \
+  "$mapform" conformance/states/expected-mapping-stops || halt halt-fehler "git add failed"
 # The identity of the app grundschutz-docs-freigabe (user id from the GitHub API); the identity
 # check of this repository allows bots with a GitHub noreply address. A halt accepted by hand is
 # committed by the person who accepted it, with their own Git identity.

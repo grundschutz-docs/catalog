@@ -6,7 +6,7 @@ last released state, and there is no hurry. This page is for the two halts a per
 | halt | what happened |
 |---|---|
 | `halt-form` | the form guard found a form the last released state did not have ([ADR 0004](adr/0004-formwaechter-letzter-stand.md)) |
-| `halt-mapping` | the mapping file changed; it has no form check yet, so every change stops ([ADR 0005](adr/0005-schleuse-fuer-bsi-staende.md)) |
+| `halt-mapping` | the mapping file changed, or one of its targets is no longer in the catalog. For now every change stops; the reasons say whether its form changed too ([ADR 0007](adr/0007-formpruefung-mapping-datei.md)) |
 
 Every other halt is an error to find and fix, not something to accept. For `halt-leser` the order is fixed: first the
 specification and its test vectors, then both readers, each on its own, and only then the state.
@@ -25,8 +25,9 @@ ACCEPT_HALT=<that commit, 40 digits> sh scripts/freigabe-vorschlag.sh <absolute 
 ```
 
 `/tmp/release` must be new or empty. The script pushes nothing and leaves the working tree as it was. It writes the
-state, the accepted form, the test vector and, if the form guard stopped, the line in `expected-stops`, commits them
-with your Git identity, and runs the same checks as the gate. If it stops again, `urteil.json` and `gruende.txt` say why.
+state, the accepted forms, the test vector and, if the form guard stopped, the line in `expected-stops` or
+`expected-mapping-stops`, commits them with your Git identity, and runs the same checks as the gate. If it stops again,
+`urteil.json` and `gruende.txt` say why.
 
 ## 2. Look before you accept
 
@@ -41,7 +42,8 @@ with your Git identity, and runs the same checks as the gate. If it stops again,
     before you accept it.
 - **Do the readers read the new form correctly?** Two readers can agree and both miss a field that is new. If a fact
   belongs to it, the specification comes first.
-- **Mapping file:** compare the old and the new one. The website and rag read it.
+- **Mapping file:** compare the old and the new one. The website and rag read it, by UUID. `/tmp/formguard check -mapping`
+  also notes targets named by an identifier that now belongs to another requirement; that alone is no reason to stop.
 
 If anything is unclear, stop here. Nothing has been published.
 

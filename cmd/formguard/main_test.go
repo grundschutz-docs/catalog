@@ -116,3 +116,34 @@ func TestSafeEscapesControlCharacters(t *testing.T) {
 		t.Fatalf("safe(%q) = %q", in, got)
 	}
 }
+
+func TestMapping(t *testing.T) {
+	const uuid = "22222222-2222-4222-8222-222222222222"
+	catalog := `{"catalog":{"groups":[{"id":"g","controls":[{"id":"GC.1","props":[{"name":"alt-identifier","value":"` + uuid + `"}]}]}]}}`
+	mapping := `{"mapping-collection":{"mappings":[{"maps":[{"relationship":"equal-to","targets":[{"id-ref":"GC.1","props":[{"name":"alt-identifier","value":"` + uuid + `"}]}]}]}]}}`
+	dir := files(t, catalog, "Kürzel\nGC\n")
+	cat, m, acc := filepath.Join(dir, "cat.json"), filepath.Join(dir, "map.json"), filepath.Join(dir, "accepted.json")
+	must(t, os.WriteFile(m, []byte(mapping), 0o644))
+	if code, _, e := call("accept", "-mapping", m, "-catalog", cat, "-accepted", acc); code != 0 {
+		t.Fatalf("accept: code %d, %s", code, e)
+	}
+	if code, out, _ := call("check", "-mapping", m, "-catalog", cat, "-accepted", acc); code != 0 || !strings.Contains(out, "quiet") {
+		t.Fatalf("check: code %d, %s", code, out)
+	}
+	must(t, os.WriteFile(m, []byte(strings.Replace(mapping, "equal-to", "subset-of", 1)), 0o644))
+	if code, out, _ := call("check", "-mapping", m, "-catalog", cat, "-accepted", acc); code != 1 || !strings.Contains(out, "value=subset-of") {
+		t.Fatalf("changed: code %d, %s", code, out)
+	}
+	must(t, os.WriteFile(m, []byte(strings.Replace(mapping, `"GC.1"`, `"GC.9"`, 1)), 0o644))
+	if code, out, _ := call("check", "-mapping", m, "-catalog", cat, "-accepted", acc); code != 0 || !strings.Contains(out, "GC.9 (today GC.1)") {
+		t.Fatalf("stale identifier: code %d, %s", code, out)
+	}
+	for _, args := range [][]string{
+		{"check", "-mapping", m, "-catalog", cat, "-namespaces", filepath.Join(dir, "ns"), "-accepted", acc},
+		{"check", "-mapping", m, "-accepted", acc}, {"check", "-mapping", dir + "/missing", "-catalog", cat, "-accepted", acc},
+	} {
+		if code, _, e := call(args...); code != 2 || e == "" {
+			t.Errorf("%v: code %d, %q", args, code, e)
+		}
+	}
+}

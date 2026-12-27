@@ -3,6 +3,8 @@
 #   1. it stops at exactly the commits in conformance/states/expected-stops,
 #   2. the shape after accepting every state equals conformance/states/accepted-form.json
 #      (the last state, and in "earlier" what the states before it had; ADR 0004).
+# The mapping file of every state goes through the same two checks (ADR 0007), against
+# expected-mapping-stops and accepted-mapping-form.json.
 #
 # The states are the released ones (conformance/states/freigabe/, ADR 0005):
 # every commit of this repository that changed freigabe.json, oldest first,
@@ -44,6 +46,7 @@ case "$reader2" in /*|'') ;; *) reader2="$PWD/$reader2" ;; esac
 top=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 catalog='control_layer/Grundschutz++/Grundschutz++-resolved_catalog.json'
 namespaces='documentation/namespaces'
+mapping='control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json'
 
 if [ "$bsi" = --freigabe ]; then
   repo="$top"
@@ -69,13 +72,14 @@ fi
 work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
 accepted="$work/accepted.json"
+accepted_mapping="$work/accepted-mapping.json"
 : > "$work/stops"
+: > "$work/mapping-stops"
 : > "$work/vectors"
 
 # Each state as "<commit to read from> <BSI commit>"; the two differ only with --freigabe.
 fprefix='conformance/states/freigabe/'
 : > "$work/list"
-  # --full-history: Git would otherwise drop a commit whose change a later one undoes.
 # --full-history: Git would otherwise drop a commit whose change a later one undoes.
 for k in $(git -C "$top" log --reverse --topo-order --full-history --no-merges --format=%H -- "${fprefix}freigabe.json"); do
   # freigabe.json is in canonical form (docs/spec/freigabe-v1.md), one field per line.
@@ -118,6 +122,17 @@ while read -r k c; do
     echo "$c first state"
   fi
   "$guard" accept -catalog "$dir/cat.json" -namespaces "$dir/ns" -accepted "$accepted" || exit 2
+  git -C "$repo" show "$k:$prefix$mapping" > "$dir/mapping.json" || exit 2
+  if [ -f "$accepted_mapping" ]; then
+    "$guard" check -mapping "$dir/mapping.json" -catalog "$dir/cat.json" -accepted "$accepted_mapping" > "$dir/report"
+    code=$?
+    case $code in
+      0) echo "    mapping file: quiet" ;;
+      1) echo "    mapping file: STOP"; echo "$c" >> "$work/mapping-stops"; sed "s/^/    /" "$dir/report" | head -40 ;;
+      *) echo "replay: formguard failed on the mapping file of $c" >&2; exit 2 ;;
+    esac
+  fi
+  "$guard" accept -mapping "$dir/mapping.json" -catalog "$dir/cat.json" -accepted "$accepted_mapping" || exit 2
   if [ -n "$reader" ]; then
     if "$reader" -catalog "$dir/cat.json" -namespaces "$dir/ns" -out "$dir/faktenbuch.jsonl" 2> "$dir/reader"; then
       fb1=$(grep -o 'fb1:[0-9a-f]*' "$dir/reader")
@@ -162,6 +177,15 @@ if [ -n "$reader" ] && ! diff -u "$top/conformance/states/factbook-vectors" "$wo
 fi
 if ! diff -u "$top/conformance/states/expected-stops" "$work/stops"; then
   echo "replay: the guard stopped at other commits than expected (above)" >&2
+  status=1
+fi
+if ! diff -u "$top/conformance/states/expected-mapping-stops" "$work/mapping-stops"; then
+  echo "replay: the guard stopped at the mapping file of other commits than expected (above)" >&2
+  status=1
+fi
+if ! diff -u "$top/conformance/states/accepted-mapping-form.json" "$accepted_mapping" > "$work/form.diff"; then
+  head -40 "$work/form.diff"
+  echo "replay: the accepted shape of the mapping file differs from conformance/states/accepted-mapping-form.json" >&2
   status=1
 fi
 if ! diff -u "$top/conformance/states/accepted-form.json" "$accepted" > "$work/form.diff"; then
