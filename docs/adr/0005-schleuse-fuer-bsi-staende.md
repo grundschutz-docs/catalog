@@ -289,3 +289,7 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
   auf `main`. Die Schleuse baut ihn nicht selbst neu, weil Freigabe-Zweige nie überschrieben werden: Ein Mensch schließt
   ihn und löscht den Zweig, der nächste Lauf bereitet den Stand neu vor.
 - Das alles steht in `scripts/freigabe-prs.sh` mit eigenen Tests statt doppelt im Workflow.
+- **Schutz der Zweige `freigabe/**`** (Punkt 9), seit heute eingerichtet, vorher fehlte er. Zwei Regelsätze in den
+  Einstellungen des Repositorys: Anlegen dürfen nur die App und Admins, ändern (auch mit Force-Push) nur Admins. Die App
+  kann einen angelegten Zweig also nicht mehr ändern. Abweichend von Punkt 9 dürfen Admins beides, weil eine Freigabe
+  von Hand einen zweiten Commit brauchen kann. Löschen bleibt frei, das braucht der Ablauf bei einem Konflikt.
