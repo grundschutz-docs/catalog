@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // The BSI's mapping file (ADR 0007) assigns requirements of the IT-Grundschutz
@@ -17,8 +18,13 @@ import (
 
 // mappingEnums are the paths whose values are closed lists in OSCAL. Props are
 // recognised by their number of values, fields are not: a uuid of the file would
-// look like a list with one value and stop every new version.
+// look like a list with one value and stop every new version. The two document
+// ids are no lists, but they name the documents for good; another one is
+// reported and does not stop, like everything in metadata and back matter.
 var mappingEnums = map[string]bool{
+	"collection.back-matter.resources[].document-ids[].identifier": true,
+	"collection.metadata.document-ids[].identifier":                true,
+
 	"map.relationship":             true,
 	"map.sources[].type":           true,
 	"map.targets[].type":           true,
@@ -89,6 +95,7 @@ func DeriveMapping(doc, catalog any, knownEnums []string) (*Form, error) {
 			d.leaf(m, "map", "")
 			r.mapping(m)
 		}
+		r.contradictions(g, maps)
 	}
 	r.report()
 	return d.form(knownEnums), nil
@@ -135,18 +142,13 @@ func (r *references) group(g map[string]any) {
 			r.problems[fmt.Sprintf("%s %s names no resource of the back matter", side, href)]++
 		}
 	}
-	gap, _ := g["target-gap-summary"].(map[string]any)
-	for _, c := range objects(gap["unmapped-controls"]) {
-		ids, _ := c["with-ids"].([]any)
-		for _, x := range ids {
-			id, _ := x.(string)
-			if uuid, ok := strings.CutPrefix(id, "_"); ok {
-				if r.labels[uuid] == "" {
-					r.problems[fmt.Sprintf("unmapped requirement %s is not in the catalog", id)]++
-				}
-			} else if r.uuids[id] == "" {
-				r.gaps = append(r.gaps, id)
+	for _, id := range unmapped(g, "target") {
+		if uuid, ok := strings.CutPrefix(id, "_"); ok {
+			if r.labels[uuid] == "" {
+				r.problems[fmt.Sprintf("unmapped requirement %s is not in the catalog", id)]++
 			}
+		} else if r.uuids[id] == "" {
+			r.gaps = append(r.gaps, id)
 		}
 	}
 }
@@ -175,6 +177,100 @@ func (r *references) mapping(m map[string]any) {
 			r.stale[fmt.Sprintf("%s (today %s)", id, label)]++
 		}
 	}
+}
+
+// contradictions checks one group of mappings against itself. Every version of
+// the file so far satisfies these rules (conformance/mutations/README.md).
+//
+//   - The targets are spelled in one way, as UUIDs or as readable identifiers.
+//     The set "shapes=" cannot show a mix here: the file has two groups, and in
+//     December 2026 only one of them was converted.
+//   - One identifier of a target stands for one UUID.
+//   - A pair of requirements is assigned once.
+//   - A requirement is mapped or in the list of unmapped ones, not both.
+func (r *references) contradictions(g map[string]any, maps []map[string]any) {
+	name, _ := g["uuid"].(string)
+	problem := func(format string, args ...any) {
+		r.problems["mapping "+name+": "+fmt.Sprintf(format, args...)]++
+	}
+	spelled := map[bool]string{} // UUID form or not -> an example
+	spell := func(id string) {
+		uuidForm := strings.HasPrefix(id, "_")
+		if _, known := unresolvedTargets[id]; !known && spelled[uuidForm] == "" {
+			spelled[uuidForm] = id
+		}
+	}
+	uuidOf := map[string]string{}
+	pairs := map[[2]string]bool{}
+	mapped := map[string]map[string]bool{"source": {}, "target": {}}
+	for _, m := range maps {
+		for _, s := range objects(m["sources"]) {
+			id, _ := s["id-ref"].(string)
+			mapped["source"][id] = true
+		}
+		for _, t := range objects(m["targets"]) {
+			id, _ := t["id-ref"].(string)
+			mapped["target"][id] = true
+			spell(id)
+			uuid := targetUUID(t)
+			if first, ok := uuidOf[id]; ok && first != uuid {
+				problem("target %s has two UUIDs, %q and %q", id, first, uuid)
+			} else {
+				uuidOf[id] = uuid
+			}
+			if uuid == "" {
+				uuid = id
+			}
+			for _, s := range objects(m["sources"]) {
+				source, _ := s["id-ref"].(string)
+				if pair := [2]string{source, uuid}; pairs[pair] {
+					problem("%s is assigned to %s more than once", source, id)
+				} else {
+					pairs[pair] = true
+				}
+			}
+		}
+	}
+	for _, side := range []string{"source", "target"} {
+		for _, id := range unmapped(g, side) {
+			if side == "target" {
+				spell(id)
+			}
+			if mapped[side][id] {
+				problem("%s %s is mapped and in the list of unmapped requirements", side, id)
+			}
+			r.spaces(id)
+		}
+		for id := range mapped[side] {
+			r.spaces(id)
+		}
+	}
+	if spelled[true] != "" && spelled[false] != "" {
+		problem("targets are spelled in two ways, for example %s and %s", spelled[true], spelled[false])
+	}
+}
+
+// spaces reports an identifier with white space, which printable ASCII hides
+// from the character profile.
+func (r *references) spaces(id string) {
+	if strings.ContainsFunc(id, unicode.IsSpace) {
+		r.problems[fmt.Sprintf("identifier %q contains white space", id)]++
+	}
+}
+
+// unmapped returns the identifiers in one list of unmapped requirements.
+func unmapped(g map[string]any, side string) []string {
+	var out []string
+	gap, _ := g[side+"-gap-summary"].(map[string]any)
+	for _, c := range objects(gap["unmapped-controls"]) {
+		ids, _ := c["with-ids"].([]any)
+		for _, x := range ids {
+			if id, ok := x.(string); ok {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
 }
 
 func (r *references) report() {

@@ -71,6 +71,29 @@ When a new state is released with the same form, the outcomes should not move. I
 because the BSI changed what it targets, the run fails: read every difference, adapt the mutation if needed, and
 then replace the expected file.
 
+## The mapping file
+
+`attacks_mapping.py` attacks the BSI's mapping file ([ADR 0007](../../docs/adr/0007-formpruefung-mapping-datei.md)), with
+`scripts/mutations.py --mapping`. The rules above hold, with these differences:
+
+- **There is no referee.** No reader reads the file, so the form guard is the only check. A `form` change it is quiet
+  about is a blind spot.
+- `form` includes references: the file points to something that is not there, or contradicts itself. A mutation may
+  change the catalog instead, because the catalog moves on while the mapping file stays.
+- A `content` change that stops is listed as `review`. It may be a false alarm.
+- The last column of an outcome is `noted` when the guard says more or less without stopping than for the base state.
+- The files are `known-mapping-failures.tsv` and `expected-mapping-outcomes.tsv`. The function gets the parsed mapping
+  file and the parsed catalog, `def _(m, d)`; `raw` applies to the mapping file.
+
+The list was written on 2026-12-27 by a language model in a context of its own. It had the BSI's repository and the
+contract, and was told not to open this repository. It did see `AGENTS.md`, the name of the branch and the subjects of
+the last commits, which its tool loads by itself; none of them says what is checked in the mapping file.
+
+First run: 14 of 37 `form` changes were blind spots. Seven are closed by rules about contradictions inside the file: two
+spellings of the targets in one group, one identifier with two UUIDs, a pair assigned twice, a requirement both mapped
+and unmapped, white space in an identifier. All released versions of the file satisfy them. The other seven are in
+`known-mapping-failures.tsv` with their reasons.
+
 ## Contract of `attacks.py`
 
 ```python

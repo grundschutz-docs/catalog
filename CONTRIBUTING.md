@@ -31,6 +31,10 @@ python3.15 scripts/differential.py <state dir> /tmp/differential ./factbook pyth
 python3.15 scripts/mutations.py <state dir> /tmp/mutations conformance/states/accepted-form.json ./formguard \
   conformance/mutations/known-failures.tsv conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py \
   ./factbook python/factbook-py
+# the same for the mapping file, which <state dir> holds as mapping.json
+python3.15 scripts/mutations.py --mapping <state dir> /tmp/mapping-mutations conformance/states/accepted-mapping-form.json \
+  ./formguard conformance/mutations/known-mapping-failures.tsv conformance/mutations/expected-mapping-outcomes.tsv \
+  conformance/mutations/attacks_mapping.py
 
 # released BSI states (ADR 0005, docs/spec/freigabe-v1.md): check the folder without the BSI, replay
 # the released states, and compare the commits of a branch that change them with a BSI clone

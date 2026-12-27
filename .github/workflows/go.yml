@@ -126,3 +126,14 @@ jobs:
           python3.15 scripts/mutations.py "$RUNNER_TEMP/state" "$RUNNER_TEMP/mutations" \
             conformance/states/accepted-form.json "$RUNNER_TEMP/formguard" conformance/mutations/known-failures.tsv \
             conformance/mutations/expected-outcomes.tsv conformance/mutations/attacks.py "$RUNNER_TEMP/factbook" python/factbook-py
+
+      - name: Attack the form guard with changes of the mapping file (conformance/mutations)
+        env:
+          PYTHON: python3.15
+        run: |
+          cp conformance/states/freigabe/control_layer/Mappings/IT-GS2023-zu-GSpp/ITGS-to-GS++-mapping_collection.json \
+            "$RUNNER_TEMP/state/mapping.json"
+          python3.15 scripts/mutations.py --mapping "$RUNNER_TEMP/state" "$RUNNER_TEMP/mapping-mutations" \
+            conformance/states/accepted-mapping-form.json "$RUNNER_TEMP/formguard" \
+            conformance/mutations/known-mapping-failures.tsv conformance/mutations/expected-mapping-outcomes.tsv \
+            conformance/mutations/attacks_mapping.py

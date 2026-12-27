@@ -38,6 +38,17 @@ Usage: mutations.py STATE WORK ACCEPTED GUARD KNOWN EXPECTED ATTACKS READER READ
   EXPECTED   file with the expected outcome of every mutation
   ATTACKS    Python file that defines MUTATIONS (see conformance/mutations/README.md)
   READER     fact book reader command, called with -catalog F -namespaces D -out F
+
+With --mapping the attacks change the BSI's mapping file, or the catalog below it (ADR 0007).
+No reader reads that file, so the form guard is the only check, and a form change it does not
+notice is a blind spot. The last column of an outcome is "noted" when the guard's notes differ
+from those of the base state. A content change that stops is listed as "review": it may be a
+false alarm.
+
+Usage: mutations.py --mapping STATE WORK ACCEPTED GUARD KNOWN EXPECTED ATTACKS
+  STATE      directory with mapping.json and catalog.json of one BSI state
+  ACCEPTED   conformance/states/accepted-mapping-form.json
+  GUARD      called as GUARD check -mapping F -catalog F -accepted A
 Exit codes: 0 as expected; 1 a new failure, a crash, a stale known entry or an outcome other
 than expected; 2 usage or setup error, including a mutation that raises or changes nothing.
 """
@@ -54,13 +65,17 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-if len(sys.argv) != 10:
-    print(__doc__.split("Usage:")[1].split("\n")[0].strip(), file=sys.stderr)
+MAPPING = sys.argv[1:2] == ["--mapping"]
+ARGS = sys.argv[2:] if MAPPING else sys.argv[1:]
+if len(ARGS) != (7 if MAPPING else 9):
+    for usage in __doc__.split("Usage:")[1:]:
+        print(usage.split("\n")[0].strip(), file=sys.stderr)
     sys.exit(2)
-STATE, WORK, ACCEPTED, GUARD_CMD, KNOWN, EXPECTED, ATTACKS = sys.argv[1:8]
+STATE, WORK, ACCEPTED, GUARD_CMD, KNOWN, EXPECTED, ATTACKS = ARGS[:7]
 GUARD = shlex.split(GUARD_CMD)
-READERS = [shlex.split(r) for r in sys.argv[8:10]]
-HEADER = "# Expected outcome of every mutation in attacks.py, in its order: id<TAB>guard<TAB>readers (README.md)."
+READERS = [shlex.split(r) for r in ARGS[7:]]
+HEADER = (f"# Expected outcome of every mutation in {os.path.basename(ATTACKS)}, in its order: "
+          f"id<TAB>guard<TAB>{'notes' if MAPPING else 'readers'} (README.md).")
 MARKER = ".mutations-work"
 ID = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 CRASH = (b"panic:", b"error: internal:")
@@ -126,6 +141,7 @@ NORMALIZE = [
     (re.compile(r"present in 0 of [0-9]+"), "present in none"),
     (re.compile(r"present in [0-9]+ of [0-9]+"), "present in some"),
     (re.compile(r"occurs [0-9]+ times"), "occurs <n> times"),
+    (re.compile(r"in [0-9]+ place\(s\)"), "in <n> place(s)"),
     (re.compile(r"_?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<uuid>"),
     (re.compile(r"\b[A-Z]+(?:\.[0-9]+)+\b"), "<id>"),
 ]
@@ -140,10 +156,9 @@ def fingerprint(reasons):
     return hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest()[:8]
 
 
-def run_state(d):
-    g = run(GUARD + ["check", "-catalog", f"{d}/catalog.json", "-namespaces", f"{d}/ns", "-accepted", ACCEPTED])
+def run_guard(args):
+    g = run(GUARD + ["check"] + args + ["-accepted", ACCEPTED])
     out = g.stdout + g.stderr
-    crashed = any(c in out for c in CRASH)
     if g.returncode == 0:
         guard, reasons = "quiet", []
     else:
@@ -151,6 +166,16 @@ def run_state(d):
         reasons = [l.strip() for l in text if l.strip().startswith("!")] if g.returncode == 1 else text
         kind = "stop" if g.returncode == 1 else "error"
         guard = f"{kind}:{fingerprint(reasons)}"
+    return guard, reasons, out, any(c in out for c in CRASH)
+
+
+def notes(out):
+    """What the guard reports without stopping: metadata, notes and statements no longer seen."""
+    return [l for l in out.decode("utf-8", "replace").splitlines() if l.startswith(("  + ", "  * ", "  - "))]
+
+
+def run_state(d):
+    guard, reasons, _, crashed = run_guard(["-catalog", f"{d}/catalog.json", "-namespaces", f"{d}/ns"])
     books = []
     for i, r in enumerate(READERS):
         path = f"{d}/book{i}.jsonl"
@@ -192,6 +217,12 @@ def main():
         setup_error(f"{KNOWN} names mutations that do not exist: {', '.join(unknown)}")
 
     fresh_work()
+    rows, why = (attack_mapping if MAPPING else attack_catalog)(mutations)
+    finish(rows, why, known)
+
+
+def attack_catalog(mutations):
+    """One row per mutation (id, class, guard, readers, verdict) and the guard's reasons by id."""
     cat0 = json.loads(pathlib.Path(STATE, "catalog.json").read_bytes())
     base_dir = os.path.join(WORK, "_base")
     os.makedirs(base_dir)
@@ -202,7 +233,7 @@ def main():
         setup_error(f"the base state is not accepted quietly by guard and readers ({guard} {reasons[:1]})")
     base_book, base_ns = books[0], tree(base_dir)
 
-    failures, stale, rows, why = 0, 0, [], {}
+    rows, why = [], {}
     for m in mutations:
         d = os.path.join(WORK, "m", m["id"])
         os.makedirs(d)
@@ -239,14 +270,66 @@ def main():
             verdict = "decide"
         else:
             verdict = "ok"
-        if verdict.startswith("FAIL") and verdict != "FAIL crash" and m["id"] in known:
+        rows.append((m["id"], m["cls"], guard, readers, verdict))
+    return rows, why
+
+
+def attack_mapping(mutations):
+    """As attack_catalog, for the mapping file; the third outcome is about the guard's notes."""
+    map0 = json.loads(pathlib.Path(STATE, "mapping.json").read_bytes())
+    cat0 = json.loads(pathlib.Path(STATE, "catalog.json").read_bytes())
+    base = (serialize(map0), serialize(cat0))
+
+    def guard_on(d, mapping, catalog):
+        os.makedirs(d)
+        pathlib.Path(d, "mapping.json").write_bytes(mapping)
+        pathlib.Path(d, "catalog.json").write_bytes(catalog)
+        guard, reasons, out, crashed = run_guard(["-mapping", f"{d}/mapping.json", "-catalog", f"{d}/catalog.json"])
+        os.remove(f"{d}/catalog.json")  # 6 MB for every mutation
+        return guard, reasons, notes(out), crashed
+
+    guard, reasons, base_notes, crashed = guard_on(os.path.join(WORK, "_base"), *base)
+    if guard != "quiet" or crashed:
+        setup_error(f"the base state is not accepted quietly by the guard ({guard} {reasons[:1]})")
+    rows, why = [], {}
+    for m in mutations:
+        doc, cat = copy.deepcopy(map0), copy.deepcopy(cat0)
+        try:
+            raw = m["fn"](doc, cat)
+            data = (serialize(doc) if raw is None else raw(serialize(doc)), serialize(cat))
+        except Exception as e:
+            setup_error(f"{m['id']}: the mutation raised {type(e).__name__}: {e}")
+        if data == base:
+            setup_error(f"{m['id']}: the mutation changed nothing")
+        guard, reasons, noted, crashed = guard_on(os.path.join(WORK, "m", m["id"]), *data)
+        why[m["id"]] = reasons
+        if crashed:
+            verdict = "FAIL crash"
+        elif m["cls"] == "form" and guard == "quiet":
+            verdict = "FAIL blind spot"
+        elif m["cls"] == "content" and guard != "quiet":
+            verdict = "review"
+        elif m["cls"] == "unclear":
+            verdict = "decide"
+        else:
+            verdict = "ok"
+        # After an error there are no notes to compare.
+        changed = "noted" if noted != base_notes and not guard.startswith("error") else "-"
+        rows.append((m["id"], m["cls"], guard, changed, verdict))
+    return rows, why
+
+
+def finish(judged, why, known):
+    failures, stale, rows = 0, 0, []
+    for mid, cls, guard, other, verdict in judged:
+        if verdict.startswith("FAIL") and verdict != "FAIL crash" and mid in known:
             verdict = "known " + verdict[5:]
         elif verdict.startswith("FAIL"):
             failures += 1
-        elif m["id"] in known:
+        elif mid in known:
             verdict = "STALE known entry, no longer fails"
             stale += 1
-        rows.append((m["id"], m["cls"], guard, readers, verdict, reasons[0][:100] if reasons else ""))
+        rows.append((mid, cls, guard, other, verdict, why[mid][0][:100] if why[mid] else ""))
 
     w = [max(len(r[i]) for r in rows) for i in range(5)]
     for r in rows:

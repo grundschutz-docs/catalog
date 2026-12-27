@@ -10,21 +10,26 @@ import (
 const (
 	uuidA = "aaaaaaaa-0000-4000-8000-000000000001" // GC.1
 	uuidB = "aaaaaaaa-0000-4000-8000-000000000002" // GC.1.1
+	uuidC = "aaaaaaaa-0000-4000-8000-000000000003" // GC.2
+	uuidD = "aaaaaaaa-0000-4000-8000-000000000004" // GC.3
 	uuidX = "aaaaaaaa-0000-4000-8000-00000000000f" // not in the catalog
 )
 
 const mappingCatalog = `{"catalog":{"groups":[{"id":"_1","controls":[
   {"id":"_` + uuidA + `","props":[{"name":"label","value":"GC.1"},{"name":"alt-identifier","value":"` + uuidA + `"}],"controls":[
-    {"id":"_` + uuidB + `","props":[{"name":"label","value":"GC.1.1"},{"name":"alt-identifier","value":"` + uuidB + `"}]}]}]}]}}`
+    {"id":"_` + uuidB + `","props":[{"name":"label","value":"GC.1.1"},{"name":"alt-identifier","value":"` + uuidB + `"}]}]},
+  {"id":"_` + uuidC + `","props":[{"name":"label","value":"GC.2"},{"name":"alt-identifier","value":"` + uuidC + `"}]},
+  {"id":"_` + uuidD + `","props":[{"name":"label","value":"GC.3"},{"name":"alt-identifier","value":"` + uuidD + `"}]}]}]}}`
 
 const mappingFile = `{"mapping-collection":{"uuid":"cccccccc-0000-4000-8000-000000000001",
-  "metadata":{"title":"t","oscal-version":"1.2.3"},
+  "metadata":{"title":"t","document-ids":[{"identifier":"dddddddd-0000-4000-8000-00000000000a"}],"oscal-version":"1.2.3"},
   "provenance":{"status":"draft"},
   "back-matter":{"resources":[{"uuid":"dddddddd-0000-4000-8000-000000000001"},{"uuid":"dddddddd-0000-4000-8000-000000000002"}]},
   "mappings":[{"uuid":"cccccccc-0000-4000-8000-000000000002","method":"human","status":"draft",
     "source-resource":{"type":"catalog","href":"#dddddddd-0000-4000-8000-000000000001"},
     "target-resource":{"type":"catalog","href":"#dddddddd-0000-4000-8000-000000000002"},
-    "target-gap-summary":{"unmapped-controls":[{"with-ids":["GC.1","GC.1.1"]}]},
+    "source-gap-summary":{"unmapped-controls":[{"with-ids":["APP.1.A3-UA.1"]}]},
+    "target-gap-summary":{"unmapped-controls":[{"with-ids":["GC.2","GC.3"]}]},
     "maps":[
       {"uuid":"eeeeeeee-0000-4000-8000-000000000001","relationship":"subset-of",
        "sources":[{"type":"control","id-ref":"APP.1.A1-UA.1"}],
@@ -84,7 +89,7 @@ func TestMappingStops(t *testing.T) {
 		{"UUID not in the catalog", target, strings.Replace(target, uuidA, uuidX, 1), "integrity: target GC.1 has the UUID " + uuidX + ", which is not in the catalog: in 1 place(s)"},
 		{"no UUID", target, `"id-ref":"GC.1"`, "integrity: target GC.1 has no UUID: in 1 place(s)"},
 		{"UUID form of another requirement", target, strings.Replace(target, "GC.1", "_"+uuidB, 1), "integrity: target _" + uuidB + " has another UUID, " + uuidA + ": in 1 place(s)"},
-		{"unmapped requirement in UUID form", `["GC.1",`, `["_` + uuidX + `",`, "integrity: unmapped requirement _" + uuidX + " is not in the catalog: in 1 place(s)"},
+		{"unmapped requirement in UUID form", `["GC.2",`, `["_` + uuidX + `",`, "integrity: unmapped requirement _" + uuidX + " is not in the catalog: in 1 place(s)"},
 		{"resource missing", `"href":"#dddddddd-0000-4000-8000-000000000002"`, `"href":"#dddddddd-0000-4000-8000-000000000003"`, "integrity: target-resource #dddddddd-0000-4000-8000-000000000003 names no resource of the back matter: in 1 place(s)"},
 		{"same UUID twice", "eeeeeeee-0000-4000-8000-000000000002", "eeeeeeee-0000-4000-8000-000000000001", "integrity: uuid eeeeeeee-0000-4000-8000-000000000001 occurs 2 times: in 1 place(s)"},
 	} {
@@ -106,7 +111,8 @@ func TestMappingStopsWhenTheCatalogLosesATarget(t *testing.T) {
 
 func TestMappingNotesStaleIdentifiers(t *testing.T) {
 	acc := deriveMapping(t, mappingFile, mappingCatalog)
-	r := Compare(acc, deriveMapping(t, mappingFile, change(t, mappingCatalog, `"value":"GC.1.1"`, `"value":"GC.1.2"`)))
+	catalog := change(t, mappingCatalog, `"value":"GC.1.1"`, `"value":"GC.1.2"`)
+	r := Compare(acc, deriveMapping(t, mappingFile, change(t, catalog, `"value":"GC.3"`, `"value":"GC.4"`)))
 	if r.Stopped() {
 		t.Fatalf("stop %q", r.Stop)
 	}
@@ -145,6 +151,52 @@ func TestMappingKnownUnresolvedTarget(t *testing.T) {
 		if f := deriveMapping(t, with(c.props), c.catalog); len(f.problems) != c.problems {
 			t.Errorf("%s: %q", c.name, f.problems)
 		}
+	}
+}
+
+func TestMappingContradictions(t *testing.T) {
+	const in = "integrity: mapping cccccccc-0000-4000-8000-000000000002: "
+	entry := func(uuid, source, target, alt string) string {
+		return `"maps":[{"uuid":"` + uuid + `","relationship":"superset-of","sources":[{"type":"control","id-ref":"` + source +
+			`"}],"targets":[{"type":"control","id-ref":"` + target + `","props":[{"name":"alt-identifier","value":"` + alt + `"}]}]},`
+	}
+	const u = "eeeeeeee-0000-4000-8000-000000000003"
+	for _, c := range []struct{ name, old, new, want string }{
+		{"one target in UUID form", `"id-ref":"GC.1",`, `"id-ref":"_` + uuidA + `",`,
+			in + "targets are spelled in two ways, for example _" + uuidA + " and GC.1.1: in 1 place(s)"},
+		{"unmapped list in UUID form", `["GC.2","GC.3"]`, `["_` + uuidC + `","_` + uuidD + `"]`,
+			in + "targets are spelled in two ways, for example _" + uuidC + " and GC.1: in 1 place(s)"},
+		{"one identifier, two UUIDs", `"maps":[`, entry(u, "APP.1.A4-UA.1", "GC.1", uuidB),
+			in + `target GC.1 has two UUIDs, "` + uuidB + `" and "` + uuidA + `": in 1 place(s)`},
+		{"pair twice", `"maps":[`, entry(u, "APP.1.A1-UA.1", "GC.1", uuidA),
+			in + "APP.1.A1-UA.1 is assigned to GC.1 more than once: in 1 place(s)"},
+		{"target mapped and unmapped", `"maps":[`, entry(u, "APP.1.A4-UA.1", "GC.2", uuidC),
+			in + "target GC.2 is mapped and in the list of unmapped requirements: in 1 place(s)"},
+		{"source mapped and unmapped", `"maps":[`, entry(u, "APP.1.A3-UA.1", "GC.1", uuidA),
+			in + "source APP.1.A3-UA.1 is mapped and in the list of unmapped requirements: in 1 place(s)"},
+		{"space in a mapped identifier", `"id-ref":"APP.1.A2-UA.1"`, `"id-ref":"APP.1.A2-UA.1 "`,
+			`integrity: identifier "APP.1.A2-UA.1 " contains white space: in 1 place(s)`},
+		{"space in an unmapped identifier", `["APP.1.A3-UA.1"]`, `["APP.1.A3-UA.1 "]`,
+			`integrity: identifier "APP.1.A3-UA.1 " contains white space: in 1 place(s)`},
+	} {
+		f := deriveMapping(t, change(t, mappingFile, c.old, c.new), mappingCatalog)
+		if len(f.problems) != 1 || f.problems[0] != c.want {
+			t.Errorf("%s: want %q, got %q", c.name, c.want, f.problems)
+		}
+	}
+	// A known unresolved target keeps its identifier when the others are converted.
+	doc := strings.NewReplacer(`"id-ref":"GC.1",`, `"id-ref":"_`+uuidA+`",`, `"GC.2","GC.3"`, `"_`+uuidC+`"`,
+		`"id-ref":"GC.1.1","props":[{"name":"alt-identifier","value":"`+uuidB+`"}]`, `"id-ref":"VRB.1.2"`).Replace(mappingFile)
+	if f := deriveMapping(t, doc, mappingCatalog); len(f.problems) > 0 {
+		t.Errorf("known unresolved target: %q", f.problems)
+	}
+}
+
+func TestMappingReportsAnotherDocument(t *testing.T) {
+	acc := deriveMapping(t, mappingFile, mappingCatalog)
+	r := Compare(acc, deriveMapping(t, change(t, mappingFile, "00000000000a", "00000000000b"), mappingCatalog))
+	if want := "new collection.metadata.document-ids[].identifier value=dddddddd-0000-4000-8000-00000000000b"; r.Stopped() || !has(r.Info, want) {
+		t.Fatalf("stop %q, info %q", r.Stop, r.Info)
 	}
 }
 

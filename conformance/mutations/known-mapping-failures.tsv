@@ -1,0 +1,8 @@
+# Failures of attacks_mapping.py that are understood but not fixed: id<TAB>reason. The list may only shrink (README.md).
+kernel-document-id-other	Back matter is reported and does not stop (ADR 0007, point 1); the guard reports the new document id.
+own-document-id-changes	Metadata is reported and does not stop (ADR 0007, point 1); the guard reports the new document id.
+last-modified-microseconds	Metadata does not stop (ADR 0007, point 1), and the guard does not look at the format of a time.
+catalog-swaps-two-labels	Decided: the UUID counts, an identifier that no longer fits is a note (ADR 0007, point 3); the guard notes both.
+catalog-ids-back-to-readable	The check of the catalog stops here (back control.id shapes=kennung); the gate runs both checks.
+source-lost-from-both-lists	The guard does not check whether the lists are complete; which requirements are left out is content, not form.
+target-lost-from-both-lists	As above; in the BSI's state of 2026-12-08, 4 requirements are in neither list.
