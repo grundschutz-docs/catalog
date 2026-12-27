@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Urteil is what the hourly run decides about the BSI's newest state (ADR 0005,
+// Urteil is what the gate decides about the BSI's newest state (ADR 0005,
 // point 6). "freigabe" goes on to the form guard, the readers and the
 // mutations harness, "halt-mapping" only to the form guard, so that the issue
 // names every reason; every "halt-" opens an issue for a person.

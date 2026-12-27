@@ -11,7 +11,7 @@
 #   nichts       nothing
 #   warten       nothing yet: the settle time has not passed
 #   offen        a release branch for this BSI commit exists already: "melden" looks after its pull
-#                request instead of preparing the same state again every hour
+#                request instead of preparing the same state again in every run
 #   halt-*       an issue for a person, with the reasons in <out>/gruende.txt (halt-fehler: a step of
 #                this script itself failed after the decision)
 #   freigabe     a pull request: <out>/freigabe.bundle with the release commit, <out>/basis with the
