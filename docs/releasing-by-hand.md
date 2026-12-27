@@ -32,8 +32,8 @@ with your Git identity, and runs the same checks as the gate. If it stops again,
 
 `ACCEPT_HALT` only prepares the commit. The decision is made here:
 
-- **`gruende.txt`: read every reason**, also after a `halt-mapping`: the gate stops at the mapping file before it asks
-  the form guard, so its reasons may be new to you.
+- **`gruende.txt`: read every reason**, also after a `halt-mapping`: the form guard may have stopped as well. The issue
+  says so, but read the reasons of your own run.
   - `new …`: no released state had this. What did the BSI change, and is it meant? Its commit message often says so.
   - `back …`: an earlier form returns. Does the BSI go back on purpose, or is the state half finished?
   - `required …`: a field is no longer everywhere. Is it gone for good?
@@ -69,4 +69,4 @@ gh pr comment --body-file /tmp/release/kommentar.md
 ```
 
 Merge by rebase when there are two commits. With the branch name above, the gate sees that the state is being dealt
-with after a `halt-form`; after a `halt-mapping` the issue stays open until the merge.
+with: its next run closes the issue and looks after the pull request instead.

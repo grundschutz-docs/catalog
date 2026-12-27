@@ -25,6 +25,7 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
   code point or OSCAL version.
 - A state the gate stopped at can be released by hand with the same script and checks
   ([docs/releasing-by-hand.md](docs/releasing-by-hand.md)).
+- When the mapping file changed, the gate also asks the form guard, so that the issue names both reasons.
 
 ## [0.1.0] - 2026-12-19
 
