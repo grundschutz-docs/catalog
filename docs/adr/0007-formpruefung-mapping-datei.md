@@ -50,8 +50,8 @@ bisherigen. Der Nachlauf prüft die Datei in allen freigegebenen Ständen.
   Entwurf kennzeichnet. Wird sie endgültig, ist das neu zu entscheiden.
 - **Veraltete Kennungen halten an.** Abgelehnt: Die Schleuse stünde wegen der 67 Fälle von heute, bis das BSI sie
   berichtigt, und die Daten sind über die UUID richtig lesbar.
-- **Ein eigenes Werkzeug statt des Formwächters.** Abgelehnt: Es bräuchte dieselben Regeln noch einmal, und die Fassungen
-  würden auseinanderlaufen.
+- **Eine zweite Prüfung neben dem Formwächter.** Abgelehnt: Sie bräuchte dieselben Regeln, und beide könnten
+  auseinanderlaufen.
 
 ## Belege und Grenzen
 
