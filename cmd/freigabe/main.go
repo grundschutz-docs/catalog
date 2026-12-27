@@ -5,7 +5,7 @@
 //	freigabe pruefen
 //	freigabe abgleichen -bsi DIR -seit COMMIT [-ref main]
 //	freigabe kandidat   -bsi DIR [-ref main] [-stand FILE]
-//	freigabe bericht    -alt DIR -neu DIR -body FILE -kommentar FILE
+//	freigabe bericht    -alt DIR -neu DIR -body FILE -kommentar FILE [-halt TEXT]
 //
 // erzeugen replaces the folder with the state of a BSI commit. pruefen checks
 // the folder as Git stores it at HEAD, and as it is in the working tree,
@@ -59,7 +59,7 @@ func fb1(catalog []byte, namespaces map[string][]byte) (string, error) {
 }
 
 func run(args []string, stdout, stderr io.Writer, now time.Time) int {
-	usage := "usage: freigabe erzeugen -bsi DIR -commit SHA [-ref main] | pruefen | abgleichen -bsi DIR -seit COMMIT [-ref main] | kandidat -bsi DIR [-ref main] [-stand FILE]"
+	usage := "usage: freigabe erzeugen -bsi DIR -commit SHA [-ref main] | pruefen | abgleichen -bsi DIR -seit COMMIT [-ref main] | kandidat -bsi DIR [-ref main] [-stand FILE] | bericht -alt DIR -neu DIR -body FILE -kommentar FILE [-halt TEXT]"
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, usage)
 		return 2
@@ -76,6 +76,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 	neu := fs.String("neu", "", "folder of the new state")
 	bodyOut := fs.String("body", "", "file for the pull request body")
 	commentOut := fs.String("kommentar", "", "file for the comment with the word diffs")
+	halt := fs.String("halt", "", "halts a person accepted by hand, for the body")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -175,7 +176,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 			fmt.Fprintf(stderr, "freigabe: %s: %v\n", *neu, err)
 			return 2
 		}
-		r := freigabe.BuildReport(oldBook, newBook, oldTexts, newTexts, oldF, newF)
+		r := freigabe.BuildReport(oldBook, newBook, oldTexts, newTexts, oldF, newF, *halt)
 		if err := os.WriteFile(*bodyOut, []byte(r.Body), 0o644); err != nil {
 			fmt.Fprintf(stderr, "freigabe: %v\n", err)
 			return 2

@@ -258,3 +258,14 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
 - `scripts/halt_key.py` ersetzt nur noch, was sich ohne neuen Grund ändert: Minuten, temporäre Pfade, die Uhrzeiten im
   Kopf von `diff -u` und Zählungen wie „present in 656 of 657“. Kommt später eine andere veränderliche Angabe hinzu,
   kommentiert die Schleuse bei jedem Lauf. Das fällt auf und lässt sich beheben; ein verschluckter Grund fällt nicht auf.
+
+## Nachtrag, 2026-12-27, zweiter Teil (Freigabe von Hand)
+
+- **Der Notweg aus Punkt 10 ist dasselbe Skript wie im Lauf**, `scripts/freigabe-vorschlag.sh`, mit
+  `ACCEPT_HALT=<BSI-Commit>`. Die Zusage gilt für genau einen Stand und nur für `halt-form` und `halt-mapping`. Ist beim
+  BSI inzwischen ein neuerer Stand der neueste, bricht das Skript ab. Alle anderen Prüfungen halten weiter an.
+- **Ausnahme Prüfstand:** Eine neue Form darf seine Ergebnisse verschieben. Das Skript legt die Unterschiede zur Durchsicht
+  bereit; der Pflicht-Check des Pull Requests bleibt rot, bis ein Mensch sie geklärt hat.
+- **Der Lauf auf GitHub setzt die Zusage nie.** Der Job „melden“ lehnt einen solchen Commit außerdem ab, wenn er
+  `expected-stops` ändert. Den Commit macht der Mensch mit seiner eigenen Git-Identität, nicht die App.
+- Die Anleitung steht in `docs/releasing-by-hand.md`.

@@ -23,6 +23,8 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
   at the BSI commit `f0edb1b` of 13 August 2026. The fact books do not change.
 - The gate reports a new reason for a halt even when it differs from the last one only in digits, for example another
   code point or OSCAL version.
+- A state the gate stopped at can be released by hand with the same script and checks
+  ([docs/releasing-by-hand.md](docs/releasing-by-hand.md)).
 
 ## [0.1.0] - 2026-12-19
 
