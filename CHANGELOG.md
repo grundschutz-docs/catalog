@@ -28,6 +28,8 @@ turns out to be wrong is never changed or removed: a later release fixes it, and
 - The gate reports a release pull request that has a conflict, and points from older release pull requests to a newer one.
 - The form guard also checks the BSI's mapping file: its form, and that every target is in the catalog of the same state
   ([ADR 0007](docs/adr/0007-formpruefung-mapping-datei.md)). For now the gate still stops at every change of that file.
+- The form guard stops when the mapping file contradicts itself, and 64 attacks on that file run in CI and before every
+  release ([conformance/mutations](conformance/mutations/README.md)).
 - When the mapping file changed, the gate also asks the form guard, so that the issue names both reasons.
 
 ## [0.1.0] - 2026-12-19

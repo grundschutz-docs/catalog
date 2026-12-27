@@ -195,6 +195,17 @@ if [ "$mcode" -ne 0 ]; then
   # Missing when a mutation raised: then attacks.py needs a change first.
   [ ! -f "$work/mutations/outcomes.tsv" ] || cp "$work/mutations/outcomes.tsv" "$out/outcomes.tsv"
 fi
+# The attacks on the mapping file run at every release: some of them move the catalog below it.
+mmcode=0
+cp "$mapfile" "$state/mapping.json" || halt halt-fehler "the mapping file could not be prepared for the mutations harness"
+"${PYTHON:-python3.15}" scripts/mutations.py --mapping "$state" "$work/mapping-mutations" "$mapform" "$guard" \
+  conformance/mutations/known-mapping-failures.tsv conformance/mutations/expected-mapping-outcomes.tsv \
+  conformance/mutations/attacks_mapping.py > "$work/mapping-mutations.txt" 2>&1 || mmcode=$?
+if [ "$mmcode" -ne 0 ]; then
+  [ -n "$hand" ] || halt halt-pruefstand "the attacks on the mapping file did not keep their expected outcomes (exit $mmcode); a person reviews them" "$work/mapping-mutations.txt"
+  cp "$work/mapping-mutations.txt" "$out/mapping-mutations.txt" || halt halt-fehler "the report of the mutations harness could not be kept"
+  [ ! -f "$work/mapping-mutations/outcomes.tsv" ] || cp "$work/mapping-mutations/outcomes.tsv" "$out/mapping-outcomes.tsv"
+fi
 
 "$fg" bericht ${hand:+-halt "$hand"} -alt "$alt" -neu "$folder" -body "$out/body.md" -kommentar "$out/kommentar.md" > "$work/bericht.txt" 2>&1 ||
   halt halt-fehler "freigabe bericht failed" "$work/bericht.txt"
@@ -208,6 +219,7 @@ if [ -n "$hand" ]; then
   echo "freigabe-vorschlag: accepted by hand ($hand). Read every reason before you push:"
   cat "$out/gruende.txt"
   [ "$mcode" -eq 0 ] || echo "freigabe-vorschlag: the mutations harness did not keep its expected outcomes (exit $mcode): review $out/mutations.txt"
+  [ "$mmcode" -eq 0 ] || echo "freigabe-vorschlag: the attacks on the mapping file did not keep their expected outcomes (exit $mmcode): review $out/mapping-mutations.txt"
 fi
 git reset -q --hard "$start"
 echo "freigabe-vorschlag: freigabe: patch, body and comment in $out"

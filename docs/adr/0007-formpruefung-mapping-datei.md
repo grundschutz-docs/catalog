@@ -86,6 +86,18 @@ Grenzen:
 - Auch in der Liste der nicht zugeordneten Anforderungen sind 9 von 659 Kennungen nicht im Katalog. Sie haben dort keine
   UUID, deshalb lässt sich nicht sagen, welche Anforderung gemeint ist. Sie werden wie veraltete Kennungen gemeldet.
 
+## Nachtrag, 2026-12-27: Ergebnis der Angriffe
+
+Der Prüfstand (Punkt 6) hat 64 Angriffe, 37 davon ändern die Form. Der Formwächter hat 14 davon zuerst nicht bemerkt.
+
+- Sieben sind geschlossen. Er hält jetzt auch an, wenn sich die Datei selbst widerspricht: zwei Schreibweisen der Ziele
+  in einer Zuordnungsgruppe, eine Kennung mit zwei UUIDs, dasselbe Paar zweimal, eine Anforderung zugeordnet und
+  zugleich als nicht zugeordnet geführt, Leerzeichen in einer Kennung. Alle freigegebenen Fassungen erfüllen das.
+- Sieben bleiben offen, mit Begründung in `conformance/mutations/known-mapping-failures.tsv`. Drei betreffen Metadaten und
+  `back-matter` (Punkt 1) und eine veraltete Kennungen (Punkt 3). Eine hält die Prüfung des Katalogs an. Zwei betreffen
+  die Vollständigkeit der Listen nicht zugeordneter Anforderungen. Die prüft niemand; Punkt 4 muss Änderungen an diesen
+  Listen deshalb im Pull Request nennen.
+
 ## Folgen
 
 - Der angenommene Ausgangsstand ist der vom 18. Dezember, mit der Mischung der Schreibweisen. Stellt das BSI den Rest um,

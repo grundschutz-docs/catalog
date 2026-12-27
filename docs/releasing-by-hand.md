@@ -62,6 +62,9 @@ fails until this is settled in a **second commit** on the branch:
 - A mutation raised, and there is no `outcomes.tsv`: the BSI changed what it targets. Adapt it in `attacks.py`
   ([rules](../conformance/mutations/README.md)) and run the harness again.
 
+The same holds for `mapping-mutations.txt`, the attacks on the mapping file: there the files are `mapping-outcomes.tsv`,
+`expected-mapping-outcomes.tsv` and `attacks_mapping.py`.
+
 Replace the `TODO` in `/tmp/release/body.md` with what the BSI changed and why you accept it. Then:
 
 ```sh
