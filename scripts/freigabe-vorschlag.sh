@@ -42,6 +42,7 @@ for v in fg guard reader reader2; do
 done
 accept="${ACCEPT_HALT:-}"
 hand="" # the halts a person accepted, empty in every other run
+mapping="" # why the mapping file stops the state, empty if it did not change
 if [ -n "$accept" ] && ! printf '%s' "$accept" | grep -Eqx '[0-9a-f]{40}'; then
   echo "freigabe-vorschlag: ACCEPT_HALT must be a full BSI commit (40 hex digits)" >&2
   exit 2
@@ -57,6 +58,8 @@ trap 'rm -rf "$work"' EXIT
 
 # halt <urteil> <reason> [<file with details>]: write the urteil, undo the working tree, stop.
 halt() {
+  # A changed mapping file is named in every halt, whatever else stopped the state.
+  if [ -n "$mapping" ] && [ "$1" != halt-mapping ]; then set -- "$1" "$2; also, $mapping" "${3:-}"; fi
   python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); k["urteil"]=sys.argv[2]; k["grund"]=sys.argv[3]; json.dump(k,open(sys.argv[1],"w"),indent=2)' "$out/urteil.json" "$1" "$2"
   if [ -n "${3:-}" ] && [ -f "$3" ]; then head -c 20000 "$3" > "$out/gruende.txt"; fi
   git reset -q --hard "$start"
@@ -72,7 +75,9 @@ cand=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("comm
 echo "freigabe-vorschlag: $urteil ${cand:-}"
 case "$urteil" in
   freigabe) ;;
-  halt-mapping) [ -n "$accept" ] || exit 0 ;;
+  # Not the end yet: the form guard is asked first, so that the issue names every reason. On
+  # 2026-12-18 the form had changed as well, and the mapping file alone would have hidden it.
+  halt-mapping) mapping=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$out/urteil.json") ;;
   *) exit 0 ;;
 esac
 # What a person looked at is one state, not whatever is newest now.
@@ -80,9 +85,9 @@ if [ -n "$accept" ] && [ "$accept" != "$cand" ]; then
   echo "freigabe-vorschlag: ACCEPT_HALT names $accept, but the newest state is $cand; look at that one" >&2
   exit 2
 fi
-if [ "$urteil" = halt-mapping ]; then
+if [ -n "$mapping" ] && [ -n "$accept" ]; then
   hand="halt-mapping"
-  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["grund"])' "$out/urteil.json" > "$out/gruende.txt"
+  printf '%s\n' "$mapping" > "$out/gruende.txt"
 fi
 
 # A branch per BSI commit, never overwritten (see .github/workflows/freigabe.yml): if it exists, the
@@ -112,6 +117,12 @@ state="$work/state"
 
 code=0
 "$guard" check -catalog "$state/catalog.json" -namespaces "$state/ns" -accepted conformance/states/accepted-form.json > "$work/guard.txt" 2>&1 || code=$?
+if [ -n "$mapping" ] && [ -z "$accept" ]; then
+  case $code in
+    0) halt halt-mapping "$mapping; the form guard is quiet" ;;
+    1) halt halt-mapping "$mapping; the form guard stopped as well: the BSI changed the form of its data (ADR 0004)" "$work/guard.txt" ;;
+  esac
+fi
 case $code in
   0) ;;
   1) [ -n "$accept" ] || halt halt-form "the form guard stopped: the BSI changed the form of its data; a person accepts it by hand (ADR 0004)" "$work/guard.txt"

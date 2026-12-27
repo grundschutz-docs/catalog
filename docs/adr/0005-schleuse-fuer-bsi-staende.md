@@ -269,3 +269,10 @@ Pull Request selbst und merged ihn. Die Pflicht-Checks aus Punkt 3 gelten auch d
 - **Der Lauf auf GitHub setzt die Zusage nie.** Der Job „melden“ lehnt einen solchen Commit außerdem ab, wenn er
   `expected-stops` ändert. Den Commit macht der Mensch mit seiner eigenen Git-Identität, nicht die App.
 - Die Anleitung steht in `docs/releasing-by-hand.md`.
+
+## Nachtrag, 2026-12-27, dritter Teil (alle Gründe eines Halts)
+
+- **Ändert sich die Mapping-Datei, läuft der Formwächter trotzdem**, und das Issue nennt seine Gründe mit. Bisher
+  endete der Lauf vorher. Am 18. Dezember 2026 hatten sich beide geändert, das Issue hätte aber nur die Mapping-Datei
+  genannt (gefunden bei der Probe der Freigabe von Hand). Angehalten wird wie zuvor bei jeder Änderung der Mapping-Datei.
+- Gibt es den Freigabe-Zweig zu diesem Stand schon, lautet das Urteil auch nach einem `halt-mapping` „offen“.
