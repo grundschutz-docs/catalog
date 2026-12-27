@@ -10,8 +10,8 @@ die Schleuse bei jeder Änderung an (`halt-mapping`, ADR 0005, Punkt 6), und ein
 
 Der Halt sagt nur, *dass* sich die Datei geändert hat, nicht *was*. Bei 1,4 MB und 1185 Zuordnungen ist eine Prüfung von
 Hand ohne Hilfe kaum möglich. Am 18. Dezember 2026 hat das BSI die Datei nur zur Hälfte auf die neue Schreibweise
-umgestellt. Das ist genau die Art Mischung, die ADR 0004 beim Katalog anhalten lässt. Aufgefallen ist sie erst neun Tage
-später, bei der Messung für diesen Entwurf.
+umgestellt. Das ist genau die Art Mischung, die ADR 0004 beim Katalog anhalten lässt. Der Generator der Website behandelt
+die neue Schreibweise, catalog selbst hat sie nicht gemeldet.
 
 ## Entscheidung
 
